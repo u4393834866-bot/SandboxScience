@@ -80,8 +80,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let dist = sqrt(dx * dx + dy * dy);
         let index = typeA * options.numTypes + typeB;
         let params = get_interaction(index);
+        let fieldParams = get_interaction(typeB * options.numTypes + typeA);
         let maxR = params.maxR;
-        let effectiveMaxR = max(maxR, params.magneticRadius);
+        let effectiveMaxR = max(maxR, fieldParams.magneticRadius);
         if (dist > 0.0 && dist < effectiveMaxR) {
             let rule = params.rule;
             let minR = params.minR;
@@ -98,18 +99,19 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 velocitySum.y += dy * (force / dist);
             }
             let direction = vec2<f32>(dx, dy) / dist;
-            if (dist < params.magneticRadius && params.magneticRadius > 0.0) {
-                let falloff = 1.0 - dist / params.magneticRadius;
-                var fieldDirection = direction;
-                if (i32(params.magneticShape) == 1) {
-                    fieldDirection = vec2<f32>(3.0 * direction.x * direction.x - 1.0, 3.0 * direction.x * direction.y);
-                } else if (i32(params.magneticShape) == 2) {
-                    fieldDirection = vec2<f32>(-direction.y, direction.x);
+            if (dist < fieldParams.magneticRadius && fieldParams.magneticRadius > 0.0) {
+                let falloff = 1.0 - dist / fieldParams.magneticRadius;
+                let sourceDirection = -direction;
+                var fieldDirection = sourceDirection;
+                if (i32(fieldParams.magneticShape) == 1) {
+                    fieldDirection = vec2<f32>(3.0 * sourceDirection.x * sourceDirection.x - 1.0, 3.0 * sourceDirection.x * sourceDirection.y);
+                } else if (i32(fieldParams.magneticShape) == 2) {
+                    fieldDirection = vec2<f32>(-sourceDirection.y, sourceDirection.x);
                 }
-                velocitySum += fieldDirection * params.magneticForce * falloff;
+                velocitySum += fieldDirection * fieldParams.magneticForce * falloff;
             }
             if (params.chargeProduct != 0.0) {
-                velocitySum += direction * (params.chargeProduct / max(dist * dist, 1.0));
+                velocitySum += direction * (-params.chargeProduct / max(dist * dist, 1.0));
             }
         }
     }
