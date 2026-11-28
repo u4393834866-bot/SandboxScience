@@ -1,6 +1,7 @@
 import { appURL, appName, appDescription } from './constants/index'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
+// Standalone HTML export build configuration
 export default defineNuxtConfig({
     devtools: {
         enabled: false,
