@@ -83,7 +83,7 @@ fn vertex_main(instanceIndex: u32, vertexIndex: u32, size: f32) -> VertexOutput 
 
     let cameraScale = vec2<f32>(camera.scaleX, -camera.scaleY);
     let cameraCenter = vec2<f32>(camera.centerX, camera.centerY);
-    let transformedCenterPos = fma(worldPos, cameraScale, -cameraCenter * cameraScale);
+    let transformedCenterPos = (worldPos - cameraCenter) * cameraScale;
 
     let quadOffset = QUAD_VERTICES[vertexIndex];
     let vertexOffset = quadOffset * size * cameraScale;
