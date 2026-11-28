@@ -61,9 +61,8 @@ fn getBinInfo(position: vec2f, options: SimOptions) -> BinInfo {
     let binIndex = binId.y * gridSize.x + binId.x;
     return BinInfo(gridSize, binId, binIndex);
 }
-fn get_interaction(index: u32) -> vec3<f32> {
-    let interaction = interactions.data[index];
-    return vec3<f32>(interaction.rule, interaction.minR, interaction.maxR);
+fn get_interaction(index: u32) -> Interaction {
+    return interactions.data[index];
 }
 
 @group(0) @binding(0) var<storage, read> particlesSource : array<Particle>;
@@ -137,13 +136,13 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
 
                 let otherType = u32(other.particleType);
                 let interaction = get_interaction(myTypeOffset + otherType);
-                let maxR = interaction.z;
+                let maxR = interaction.maxR;
                 let effectiveMaxR = max(maxR, interaction.magneticRadius);
 
                 if (distSquared < effectiveMaxR * effectiveMaxR) {
                     let invDist = inverseSqrt(distSquared);
                     let dist = distSquared * invDist;
-                    let minR = interaction.y;
+                    let minR = interaction.minR;
                     var force : f32;
 
                     if (dist < minR) {
@@ -152,7 +151,7 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
 //                        force = (dist / minR - 1.0) * options.repel;
                         force = fma(dist / minR, repelForce, -repelForce);
                     } else {
-                        let rule = interaction.x;
+                        let rule = interaction.rule;
                         let mid = (minR + maxR) * 0.5;
                         let slope = rule / (mid - minR);
                         force = fma(-slope, abs(dist - mid), rule);
