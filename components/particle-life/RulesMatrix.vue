@@ -304,8 +304,8 @@ export default defineComponent({
             }
             // Keep the user's full decimal/scientific notation in the field;
             // the simulation receives the nearest representable float32 value.
-            exactForceText.value = raw
             selectedValue.value = gpuValue
+            exactForceText.value = raw
         }
         function updateMatrixForAllCells(value: number = 0) {
             if (!Number.isFinite(value)) return
