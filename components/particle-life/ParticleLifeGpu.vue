@@ -191,6 +191,22 @@
                             </RangeInput>
                         </Collapse>
                         <Collapse label="Camera Settings" icon="i-tabler-camera-cog text-violet-500">
+                            <div class="mt-1 mb-2">
+                                <label class="block text-xs text-slate-300 mb-1">Exact zoom multiplier</label>
+                                <div class="flex items-center gap-2">
+                                    <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+                                           :value="zoomFactorText" @input="onZoomInput" @focus="isEditingZoom = true" @change="onZoomChange" @blur="onZoomBlur"
+                                           class="min-w-0 flex-1 rounded-lg border border-slate-500/70 bg-slate-950 px-2 py-1.5 text-sm font-mono text-white"
+                                           placeholder="e.g. 1e20 or 1e38" />
+                                    <button type="button" class="rounded-lg bg-violet-700/70 hover:bg-violet-600/80 px-3 py-1.5 text-xs text-white" @click="setExactZoom(1)">Reset</button>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1 mt-2">
+                                    <button v-for="power in [6, 12, 20, 30, 35, 38]" :key="power" type="button"
+                                            class="rounded-md bg-slate-700/70 hover:bg-slate-600/80 px-1 py-1 text-xs text-slate-200"
+                                            @click="setExactZoom(Math.pow(10, power))">10^{{ power }}</button>
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-1">Experimental extreme zoom. For a particle radius of 10^-35, use a zoom near 10^38. At this scale the GPU's 32-bit coordinates limit detail between nearby particles.</p>
+                            </div>
                             <RangeInput input label="Zoom Smoothing"
                                         tooltip="Adjusts the smoothness of the zoom. <br> Lower values result in a slower, more fluid zoom, while higher values make it faster and more abrupt."
                                         :min="0.01" :max="0.5" :step="0.01" v-model="particleLife.zoomSmoothing">
@@ -440,6 +456,8 @@ export default defineComponent({
         const { success, error } = useToasts()
         const particleLife = useParticleLifeGPUStore()
         const particleSizeText = ref<string>(String(particleLife.particleSize))
+        const zoomFactorText = ref<string>("1")
+        const isEditingZoom = ref<boolean>(false)
         let isEditingParticleSize = false
         watch(() => particleLife.particleSize, (value) => {
             if (!isEditingParticleSize) particleSizeText.value = String(value)
@@ -768,6 +786,38 @@ export default defineComponent({
         })
         // -------------------------------------------------------------------------------------------------------------
         // -------------------------------------------------------------------------------------------------------------
+        function onZoomInput(event: Event) {
+            zoomFactorText.value = (event.target as HTMLInputElement).value
+        }
+        function setExactZoom(rawValue: number) {
+            if (!Number.isFinite(rawValue) || rawValue <= 0) return
+            const value = Math.max(0.15, Math.min(1e38, rawValue))
+            targetZoomFactor = value
+            zoomFactor = value
+            lastZoomPositionX = CANVAS_WIDTH / 2
+            lastZoomPositionY = CANVAS_HEIGHT / 2
+            updateCameraScaleFactors()
+            cameraChanged = true
+            zoomFactorText.value = value.toExponential(6)
+            isEditingZoom.value = false
+            if (isDriftCamActive) {
+                driftCamTransitionProgress = 0
+                if (driftCamResetOnPan) initDriftCamera()
+            }
+        }
+        function onZoomChange(event: Event) {
+            const raw = (event.target as HTMLInputElement).value.trim()
+            const value = Number(raw)
+            if (!raw || !Number.isFinite(value) || value <= 0) {
+                zoomFactorText.value = zoomFactor.toExponential(6)
+                return
+            }
+            setExactZoom(value)
+        }
+        function onZoomBlur() {
+            isEditingZoom.value = false
+            if (!zoomFactorText.value.trim()) zoomFactorText.value = zoomFactor.toExponential(6)
+        }
         function onParticleSizeInput(event: Event) {
             particleSizeText.value = (event.target as HTMLInputElement).value
         }
@@ -895,13 +945,13 @@ export default defineComponent({
             cameraChanged = true;
         }
         function handleZoom(delta: number, isCentered: boolean = false) {
-            lastZoomPositionX = isCentered ? cameraCenter.x : pointerX
-            lastZoomPositionY = isCentered ? cameraCenter.y : pointerY
+            lastZoomPositionX = isCentered ? CANVAS_WIDTH / 2 : pointerX
+            lastZoomPositionY = isCentered ? CANVAS_HEIGHT / 2 : pointerY
             // Keep the original camera's stable zoom range. Extreme f32 camera
             // scales caused sub-pixel coordinate precision loss and visible jitter.
             const zoomIntensity = 0.1
             const zoomDelta = delta * zoomIntensity
-            targetZoomFactor = Math.max(0.15, Math.min(1000.0, targetZoomFactor * (1 + zoomDelta)))
+            targetZoomFactor = Math.max(0.15, Math.min(1e38, targetZoomFactor * (1 + zoomDelta)))
         }
         const handleZoomSmoothing = () => {
             const zoomDiff = targetZoomFactor - zoomFactor
@@ -923,6 +973,7 @@ export default defineComponent({
             const worldYBefore = cameraCenter.y + mouseClipY / cameraScaleY
 
             zoomFactor += zoomDiff * zoomSmoothing
+            if (!isEditingZoom.value) zoomFactorText.value = zoomFactor.toExponential(3)
             updateCameraScaleFactors()
 
             const worldXAfter = cameraCenter.x + mouseClipX / cameraScaleX
@@ -3702,7 +3753,8 @@ export default defineComponent({
 
             return {
                 particleLife, canvasRef, fps, executionTime, displayedDeltaTime, showLiveDeltaTime, colorRgbStrings,
-                handleZoom, particleSizeText, onParticleSizeInput, onParticleSizeChange, onParticleSizeBlur, toggleFullscreen, isFullscreen, smoothCenterView, regenerateLife, step, randomizeRadius, randomizeRulesAndRadius,
+                handleZoom, particleSizeText, onParticleSizeInput, onParticleSizeChange, onParticleSizeBlur,
+                zoomFactorText, isEditingZoom, onZoomInput, onZoomChange, onZoomBlur, setExactZoom, toggleFullscreen, isFullscreen, smoothCenterView, regenerateLife, step, randomizeRadius, randomizeRulesAndRadius,
                 updateSimWidth, updateSimHeight, updateNumParticles, setNewNumParticles, setNewNumTypes,
                 updateRulesMatrixValue, updateMinMatrixValue, updateMaxMatrixValue, newRandomRulesMatrix,
                 updateRulesMatrix, updateParticlePositions, updateColors, loadPreset, updateSingleColor,
