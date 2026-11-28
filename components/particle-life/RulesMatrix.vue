@@ -64,6 +64,13 @@
                 </div>
             </template>
         </RangeInput>
+        <div class="mt-2 flex items-center gap-2">
+            <label class="text-xs text-slate-300 shrink-0">Exact force value</label>
+            <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+                   :value="String(selectedValue)" @change="onExactValueChange"
+                   class="min-w-0 flex-1 rounded-lg border border-slate-500/70 bg-slate-950 px-2 py-1.5 text-sm font-mono text-white"
+                   placeholder="e.g. 0.0000000001 or 1e20" />
+        </div>
     </section>
 </template>
 
@@ -281,8 +288,14 @@ export default defineComponent({
             return hoveredCell.value && hoveredCell.value[0] === i && hoveredCell.value[1] === j
         }
         // -------------------------------------------------------------------------------------------------------------
+        function onExactValueChange(event: Event) {
+            const raw = (event.target as HTMLInputElement).value.trim()
+            const value = Number(raw)
+            if (raw === "" || !Number.isFinite(value)) return
+            selectedValue.value = value
+        }
         function updateMatrixForAllCells(value: number = 0) {
-            value = Math.max(-1, Math.min(1, value))
+            if (!Number.isFinite(value)) return
             for (let i = 0; i < particleLife.numColors; i++) {
                 for (let j = 0; j < particleLife.numColors; j++) {
                     emit('update', i, j, value)
@@ -290,7 +303,7 @@ export default defineComponent({
             }
         }
         function updateMatrixForSelectedCells(value: number) {
-            value = Math.max(-1, Math.min(1, value))
+            if (!Number.isFinite(value)) return
             for (let i = 0; i < selectedCells.value!.length; i++) {
                 const [x, y] = selectedCells.value![i]
                 emit('update', x, y, value)
@@ -342,7 +355,7 @@ export default defineComponent({
         // -------------------------------------------------------------------------------------------------------------
         return {
             particleLife, cellRowCount, selectedValue, selectedCells,
-            mousedown, mouseenter, mouseleave,
+            mousedown, mouseenter, mouseleave, onExactValueChange,
             interpolateColor, isCellSelected, isHoveredCell, getColorStyleById, getColorHexById, onColorChange
         }
     }
