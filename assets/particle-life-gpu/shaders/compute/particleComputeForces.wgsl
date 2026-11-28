@@ -192,7 +192,8 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
                     // negative products attract. Softening prevents singular forces.
                     if (interaction.chargeProduct != 0.0) {
                         let electricMagnitude = interaction.chargeProduct / max(distSquared, 1.0);
-                        totalForce = fma(direction, electricMagnitude, totalForce);
+                        let electricDirection = r * invDist;
+                        totalForce = fma(electricDirection, electricMagnitude, totalForce);
                     }
                 }
             }
