@@ -1,4 +1,5 @@
 import { appURL, appName, appDescription } from './constants/index'
+import { viteSingleFile } from 'vite-plugin-singlefile'
 
 export default defineNuxtConfig({
     devtools: {
@@ -10,6 +11,17 @@ export default defineNuxtConfig({
     gtag: {
         enabled: process.env.NODE_ENV === 'production' && !!process.env.NUXT_PUBLIC_GTAG_ID,
         id: process.env.NUXT_PUBLIC_GTAG_ID, // G-XXXXXXXXXX
+    },
+    vite: {
+        plugins: [viteSingleFile()],
+        build: {
+            assetsInlineLimit: 100000000,
+            cssCodeSplit: false,
+        },
+    },
+    experimental: {
+        payloadExtraction: false,
+        typedPages: true,
     },
     modules: [
         '@vueuse/nuxt',
@@ -92,10 +104,6 @@ export default defineNuxtConfig({
         defaults: {
             cacheMaxAgeSeconds: 60 * 60 * 24 * 7 // 7 days
         }
-    },
-
-    experimental: {
-        typedPages: true,
     },
 
     linkChecker: {
