@@ -146,8 +146,8 @@
                         </Collapse>
                         <Collapse label="Graphics Settings" icon="i-tabler-photo-cog text-emerald-500">
                             <RangeInput input label="Particle Size"
-                                        tooltip="Controls the overall size of the particles in the simulation, allowing you to make them larger or smaller depending on your preference. This setting does not impact performance."
-                                        :min="0" :max="6" :step="0.000001" v-model="particleLife.particleSize">
+                                        tooltip="Controls particle radius. Use the exact field for precise decimal or scientific-notation values."
+                                        :min="0" :max="6" :step="0.000000000001" v-model="particleLife.particleSize">
                             </RangeInput>
                             <div class="mt-2 flex items-center gap-2">
                                 <label class="text-xs text-slate-300 shrink-0">Exact size</label>
@@ -441,6 +441,9 @@ export default defineComponent({
         const particleLife = useParticleLifeGPUStore()
         const particleSizeText = ref<string>(String(particleLife.particleSize))
         let isEditingParticleSize = false
+        watch(() => particleLife.particleSize, (value) => {
+            if (!isEditingParticleSize) particleSizeText.value = String(value)
+        })
         const rulesOptions = RULES_OPTIONS
         const paletteOptions = PALETTE_OPTIONS
         const positionOptions = POSITION_OPTIONS
@@ -776,7 +779,9 @@ export default defineComponent({
                 particleSizeText.value = String(particleLife.particleSize)
                 return
             }
-            particleLife.particleSize = gpuValue
+            // Keep the full JS double in the store. WebGPU converts it to f32
+            // only when writing the uniform; don't round it prematurely here.
+            particleLife.particleSize = value
             particleSizeText.value = raw
         }
         function onParticleSizeBlur() {
@@ -892,10 +897,11 @@ export default defineComponent({
         function handleZoom(delta: number, isCentered: boolean = false) {
             lastZoomPositionX = isCentered ? cameraCenter.x : pointerX
             lastZoomPositionY = isCentered ? cameraCenter.y : pointerY
-            // Exponential zoom gives finer control at low magnification and much faster
-            // travel when zooming in. The upper limit intentionally favors extreme zoom-in.
-            const zoomIntensity = 0.2
-            targetZoomFactor = Math.max(1e-12, Math.min(1e15, targetZoomFactor * Math.exp(delta * zoomIntensity)))
+            // Keep the original camera's stable zoom range. Extreme f32 camera
+            // scales caused sub-pixel coordinate precision loss and visible jitter.
+            const zoomIntensity = 0.1
+            const zoomDelta = delta * zoomIntensity
+            targetZoomFactor = Math.max(0.15, Math.min(1000.0, targetZoomFactor * (1 + zoomDelta)))
         }
         const handleZoomSmoothing = () => {
             const zoomDiff = targetZoomFactor - zoomFactor
