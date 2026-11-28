@@ -67,7 +67,7 @@
         <div class="mt-2 flex items-center gap-2">
             <label class="text-xs text-slate-300 shrink-0">Exact force value</label>
             <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
-                   :value="String(selectedValue)" @change="onExactValueChange"
+                   :value="exactForceText" @input="onExactValueInput" @change="onExactValueChange"
                    class="min-w-0 flex-1 rounded-lg border border-slate-500/70 bg-slate-950 px-2 py-1.5 text-sm font-mono text-white"
                    placeholder="e.g. 0.0000000001 or 1e20" />
         </div>
@@ -90,6 +90,7 @@ export default defineComponent({
         const selectedCell = ref<[number, number] | null>(null)
         const selectedCells = ref<[number, number][] | null>(null)
         const noSelectionValue = ref<number>(0)
+        const exactForceText = ref<string>("0")
 
         // const repulsionColor = [214, 40, 57]
         // const attractionColor = [137, 189, 158]
@@ -154,6 +155,7 @@ export default defineComponent({
                 return noSelectionValue.value
             },
             set: (newValue) => {
+                exactForceText.value = String(newValue)
                 if (selectedCell.value) {
                     updateMatrixForSelectedCells(newValue)
                 } else {
@@ -163,6 +165,7 @@ export default defineComponent({
             }
         })
         // -------------------------------------------------------------------------------------------------------------
+        watch(selectedCell, () => { exactForceText.value = String(selectedValue.value) })
         watch(() => particleLife.numColors, () => {
             selectedCells.value = null
             selectedCell.value = null
@@ -288,11 +291,21 @@ export default defineComponent({
             return hoveredCell.value && hoveredCell.value[0] === i && hoveredCell.value[1] === j
         }
         // -------------------------------------------------------------------------------------------------------------
+        function onExactValueInput(event: Event) {
+            exactForceText.value = (event.target as HTMLInputElement).value
+        }
         function onExactValueChange(event: Event) {
             const raw = (event.target as HTMLInputElement).value.trim()
             const value = Number(raw)
-            if (raw === "" || !Number.isFinite(value)) return
-            selectedValue.value = value
+            const gpuValue = Math.fround(value)
+            if (raw === "" || !Number.isFinite(value) || !Number.isFinite(gpuValue)) {
+                exactForceText.value = String(selectedValue.value)
+                return
+            }
+            // Keep the user's full decimal/scientific notation in the field;
+            // the simulation receives the nearest representable float32 value.
+            exactForceText.value = raw
+            selectedValue.value = gpuValue
         }
         function updateMatrixForAllCells(value: number = 0) {
             if (!Number.isFinite(value)) return
@@ -355,8 +368,8 @@ export default defineComponent({
         }
         // -------------------------------------------------------------------------------------------------------------
         return {
-            particleLife, cellRowCount, selectedValue, selectedCells,
-            mousedown, mouseenter, mouseleave, onExactValueChange,
+            particleLife, cellRowCount, selectedValue, selectedCells, exactForceText,
+            mousedown, mouseenter, mouseleave, onExactValueInput, onExactValueChange,
             interpolateColor, isCellSelected, isHoveredCell, getColorStyleById, getColorHexById, onColorChange
         }
     }
