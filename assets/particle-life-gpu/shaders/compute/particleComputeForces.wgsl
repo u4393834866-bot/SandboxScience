@@ -136,8 +136,9 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
 
                 let otherType = u32(other.particleType);
                 let interaction = get_interaction(myTypeOffset + otherType);
+                let magneticInteraction = get_interaction(otherType * options.numTypes + myType);
                 let maxR = interaction.maxR;
-                let effectiveMaxR = max(maxR, interaction.magneticRadius);
+                let effectiveMaxR = max(maxR, magneticInteraction.magneticRadius);
 
                 if (distSquared < effectiveMaxR * effectiveMaxR) {
                     let invDist = inverseSqrt(distSquared);
@@ -165,11 +166,11 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
 
                     // Effective magnetic field model: the source particle's type
                     // selects radial, dipole-like, or vortex-like field geometry.
-                    if (interaction.magneticRadius > 0.0 && dist < interaction.magneticRadius) {
-                        let falloff = 1.0 - dist / interaction.magneticRadius;
-                        let direction = r * invDist;
+                    if (magneticInteraction.magneticRadius > 0.0 && dist < magneticInteraction.magneticRadius) {
+                        let falloff = 1.0 - dist / magneticInteraction.magneticRadius;
+                        let direction = -r * invDist;
                         var fieldDirection = direction;
-                        switch i32(interaction.magneticShape) {
+                        switch i32(magneticInteraction.magneticShape) {
                             case 1: {
                                 // 2D dipole with a fixed horizontal magnetic axis.
                                 fieldDirection = vec2f(
@@ -183,14 +184,14 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
                             }
                             default: {}
                         }
-                        let magneticContribution = interaction.magneticForce * falloff;
+                        let magneticContribution = magneticInteraction.magneticForce * falloff;
                         totalForce += fieldDirection * magneticContribution;
                     }
 
                     // Softened Coulomb-like force. Positive charge products repel;
                     // negative products attract. Softening prevents singular forces.
                     if (interaction.chargeProduct != 0.0) {
-                        let electricMagnitude = interaction.chargeProduct / max(distSquared, 1.0);
+                        let electricMagnitude = -interaction.chargeProduct / max(distSquared, 1.0);
                         let electricDirection = r * invDist;
                         totalForce = fma(electricDirection, electricMagnitude, totalForce);
                     }
