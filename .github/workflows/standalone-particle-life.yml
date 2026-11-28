@@ -1,0 +1,37 @@
+name: Build standalone Particle Life HTML
+on:
+  push:
+    branches:
+      - particle-life-faithful-work
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'nuxt.config.ts'
+      - '.github/workflows/standalone-particle-life.yml'
+      - 'assets/**'
+      - 'components/**'
+      - 'composables/**'
+      - 'constants/**'
+      - 'helpers/**'
+      - 'layouts/**'
+      - 'pages/**'
+      - 'public/**'
+      - 'stores/**'
+      - 'types/**'
+      - 'app.vue'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run generate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: particle-life-standalone-html
+          path: .output/public/particle-life/index.html
+          if-no-files-found: error
