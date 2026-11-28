@@ -115,6 +115,10 @@
                                         tooltip="Scales the interaction forces between particles. <br> Higher values make forces stronger and particles move faster."
                                         :min="0.01" :max="2" :step="0.01" v-model="particleLife.forceFactor" mt-2>
                             </RangeInput>
+                            <div class="mt-3 flex items-center justify-between rounded-lg bg-slate-900/50 px-2 py-2">
+                                <div class="text-xs text-slate-300">Show magnetic fields</div>
+                                <ToggleSwitch label="Visible" v-model="particleLife.showMagneticFields" />
+                            </div>
                             <RangeInput input label="Friction"
                                         tooltip="Controls how much friction slows particles down. <br> Higher values reduce speed and help stabilize the system."
                                         :min="0" :max="1" :step="0.01" v-model="particleLife.frictionFactor" mt-2>
@@ -428,6 +432,7 @@ import binPrefixSumShaderCode from 'assets/particle-life-gpu/shaders/compute/bin
 import particleSortShaderCode from 'assets/particle-life-gpu/shaders/compute/particleSort.wgsl?raw';
 import bruteForceShaderCode from 'assets/particle-life-gpu/shaders/compute/compute_bruteForce.wgsl?raw';
 import particleComputeForcesShaderCode from 'assets/particle-life-gpu/shaders/compute/particleComputeForces.wgsl?raw';
+import magneticFieldsShaderCode from 'assets/particle-life-gpu/shaders/render/render_magnetic_fields.wgsl?raw';
 import particleAdvanceShaderCode from 'assets/particle-life-gpu/shaders/compute/particleAdvance.wgsl?raw';
 import particleAdvanceBrushShaderCode from 'assets/particle-life-gpu/shaders/compute/particleAdvance_brush.wgsl?raw';
 
@@ -642,6 +647,9 @@ export default defineComponent({
         let composeInfinitePipeline: GPURenderPipeline
         let composeHdrPipeline: GPURenderPipeline
         let renderTrackerPipeline: GPURenderPipeline
+        let magneticFieldPipeline: GPURenderPipeline
+        let magneticFieldBindGroup: GPUBindGroup
+        let magneticFieldBindGroupLayout: GPUBindGroupLayout
 
         let renderPipelineAdditive: GPURenderPipeline
         let renderMirrorPipelineAdditive: GPURenderPipeline
@@ -692,6 +700,7 @@ export default defineComponent({
         let infiniteRenderOptionsBindGroupLayout: GPUBindGroupLayout
         let brushOptionsBindGroupLayout: GPUBindGroupLayout
         let trackerRenderBindGroupLayout: GPUBindGroupLayout
+        let isMagneticFieldsVisible: boolean = particleLife.showMagneticFields
 
         let particleErasePipeline: GPUComputePipeline;
         let particleCompactPipeline: GPUComputePipeline;
@@ -1600,6 +1609,23 @@ export default defineComponent({
                 renderPass.draw(4, NUM_PARTICLES)
                 renderPass.end()
             }
+            if (isMagneticFieldsVisible) renderMagneticFieldOverlay(encoder)
+        }
+        const renderMagneticFieldOverlay = (encoder: GPUCommandEncoder) => {
+            const renderPass = encoder.beginRenderPass({
+                colorAttachments: [{
+                    view: ctx.getCurrentTexture().createView(),
+                    loadOp: 'load',
+                    storeOp: 'store',
+                }],
+            })
+            renderPass.setPipeline(magneticFieldPipeline)
+            renderPass.setBindGroup(0, magneticFieldBindGroup)
+            renderPass.setBindGroup(1, simOptionsBindGroup)
+            renderPass.setBindGroup(2, cameraBindGroup)
+            // Sample one particle in eight to keep the optional field overlay responsive in large worlds.
+            renderPass.draw(4, Math.ceil(NUM_PARTICLES / 8))
+            renderPass.end()
         }
         // -------------------------------------------------------------------------------------------------------------
         const renderBrushCircle = (encoder: GPUCommandEncoder) => {
@@ -2160,6 +2186,13 @@ export default defineComponent({
                     { binding: 1, resource: { buffer: interactionMatrixBuffer! } },
                 ],
             })
+            magneticFieldBindGroup = device.createBindGroup({
+                layout: magneticFieldBindGroupLayout,
+                entries: [
+                    { binding: 0, resource: { buffer: particleBuffer! } },
+                    { binding: 1, resource: { buffer: interactionMatrixBuffer! } },
+                ],
+            })
             particleBufferReadOnlyBindGroup = device.createBindGroup({
                 layout: particleBufferReadOnlyBindGroupLayout,
                 entries: [
@@ -2259,6 +2292,12 @@ export default defineComponent({
                 entries: [
                     { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleBuffer
                     { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // interactionMatrixBuffer
+                ],
+            })
+            magneticFieldBindGroupLayout = device.createBindGroupLayout({
+                entries: [
+                    { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+                    { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
                 ],
             })
             particleBufferReadOnlyBindGroupLayout = device.createBindGroupLayout({
@@ -2557,6 +2596,18 @@ export default defineComponent({
             alpha: { operation: 'add', srcFactor: 'one', dstFactor: 'one' },
         }
         const createRenderPipelines = () => {
+            const magneticFieldsShader = device.createShaderModule({ code: magneticFieldsShaderCode })
+            magneticFieldPipeline = device.createRenderPipeline({
+                layout: device.createPipelineLayout({
+                    bindGroupLayouts: [magneticFieldBindGroupLayout, simOptionsBindGroupLayout, cameraBindGroupLayout],
+                }),
+                vertex: { module: magneticFieldsShader, entryPoint: 'vertexMain' },
+                fragment: { module: magneticFieldsShader, entryPoint: 'fragmentMain', targets: [{
+                    format: navigator.gpu.getPreferredCanvasFormat(),
+                    blend: particleNormalBlending,
+                }] },
+                primitive: { topology: 'triangle-strip' },
+            })
             const renderShader = device.createShaderModule({ code: renderShaderCode })
             renderPipeline = device.createRenderPipeline({
                 layout: device.createPipelineLayout({
@@ -3488,6 +3539,7 @@ export default defineComponent({
         watch(() => particleLife.isRunning, (value: boolean) => isRunning = value)
         watch(() => particleLife.useSpatialHash, (value: boolean) => useSpatialHash = value)
         watch(() => particleLife.isParticleGlow, (value: boolean) => isParticleGlow = value)
+        watch(() => particleLife.showMagneticFields, (value: boolean) => isMagneticFieldsVisible = value)
         watch(() => particleLife.isAdditiveBlending, (value: boolean) => isAdditiveBlending = value)
         watch(() => particleLife.isBrushActive, (value: boolean) => isBrushActive = value)
         watch(() => particleLife.brushType, (value: number) => brushType = value)
