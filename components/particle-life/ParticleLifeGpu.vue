@@ -147,7 +147,7 @@
                         <Collapse label="Graphics Settings" icon="i-tabler-photo-cog text-emerald-500">
                             <RangeInput input label="Particle Size"
                                         tooltip="Controls the overall size of the particles in the simulation, allowing you to make them larger or smaller depending on your preference. This setting does not impact performance."
-                                        :min="0.1" :max="6" :step="0.1" v-model="particleLife.particleSize">
+                                        :min="0.000001" :max="6" :step="0.000001" v-model="particleLife.particleSize">
                             </RangeInput>
                             <RangeInput input label="Particle Opacity"
                                         tooltip="Adjust the opacity of the particles in the simulation. <br> This setting allows you to control how transparent or opaque the particles appear."
@@ -867,7 +867,7 @@ export default defineComponent({
             lastZoomPositionY = isCentered ? cameraCenter.y : pointerY
             const zoomIntensity = 0.1
             const zoomDelta = delta * zoomIntensity
-            targetZoomFactor = Math.max(0.15, Math.min(1000.0, targetZoomFactor * (1 + zoomDelta)))
+            targetZoomFactor = Math.max(0.000001, Math.min(1000000000.0, targetZoomFactor * (1 + zoomDelta)))
         }
         const handleZoomSmoothing = () => {
             const zoomDiff = targetZoomFactor - zoomFactor
@@ -1878,16 +1878,14 @@ export default defineComponent({
             targetTrackerCameraOffset = { x: 0, y: 0 }
         }
         const updateInteractionMatrixBuffer = () => {
-            const stride = 4; // 4 octets par couple
-            const interactionData = new Uint8Array(NUM_TYPES * NUM_TYPES * stride);
+            const stride = 3; // Three float32 values per interaction: force, min radius, max radius
+            const interactionData = new Float32Array(NUM_TYPES * NUM_TYPES * stride);
             for (let a = 0; a < NUM_TYPES; a++) {
                 for (let b = 0; b < NUM_TYPES; b++) {
                     const index = (a * NUM_TYPES + b) * stride;
-                    interactionData[index] = Math.round((rulesMatrix[a][b] + 1) * 0.5 * 255); // rule u8
-                    interactionData[index + 1] = Math.round(minRadiusMatrix[a][b]); // minR u8
-                    const maxR = maxRadiusMatrix[a][b];
-                    interactionData[index + 2] = maxR & 0xFF; // maxR low byte
-                    interactionData[index + 3] = (maxR >> 8) & 0xFF; // maxR high byte
+                    interactionData[index] = rulesMatrix[a][b];
+                    interactionData[index + 1] = minRadiusMatrix[a][b];
+                    interactionData[index + 2] = maxRadiusMatrix[a][b];
                 }
             }
 
