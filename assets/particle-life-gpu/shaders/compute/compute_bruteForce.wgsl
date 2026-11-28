@@ -1,6 +1,15 @@
 struct Particles { data: array<vec2<f32>> };
 struct Types { data: array<u32> };
-struct InteractionMatrix { data: array<u32> };
+struct Interaction {
+    rule: f32,
+    minR: f32,
+    maxR: f32,
+    magneticForce: f32,
+    magneticRadius: f32,
+    magneticShape: f32,
+    chargeProduct: f32,
+};
+struct InteractionMatrix { data: array<Interaction> };
 struct SimOptions {
     simWidth: f32,
     simHeight: f32,
@@ -30,12 +39,8 @@ struct Particle {
     particleType : f32,
 }
 
-fn get_interaction(index: u32, numTypes: u32) -> vec3<f32> {
-    let word = interactions.data[index];
-    let rule = (f32((word >> 0u) & 0xFFu) / 255.0) * 2.0 - 1.0;
-    let minR = f32((word >> 8u) & 0xFFu);
-    let maxR = f32((word >> 16u) & 0xFFFFu);
-    return vec3<f32>(rule, minR, maxR);
+fn get_interaction(index: u32) -> Interaction {
+    return interactions.data[index];
 }
 
 @group(0) @binding(0) var<storage, read> particles: array<Particle>;
@@ -74,11 +79,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
         let dist = sqrt(dx * dx + dy * dy);
         let index = typeA * options.numTypes + typeB;
-        let params = get_interaction(index, options.numTypes);
-        let maxR = params.z;
-        if (dist > 0.0 && dist < maxR) {
-            let rule = params.x;
-            let minR = params.y;
+        let params = get_interaction(index);
+        let maxR = params.maxR;
+        let effectiveMaxR = max(maxR, params.magneticRadius);
+        if (dist > 0.0 && dist < effectiveMaxR) {
+            let rule = params.rule;
+            let minR = params.minR;
             var force = 0.0;
             if (dist < minR) {
                 force = (dist / minR - 1.0) * options.repel;
@@ -87,9 +93,23 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 let slope = rule / (mid - minR);
                 force = -(slope * abs(dist - mid)) + rule;
             }
-            if (force != 0.0) {
+            if (dist < maxR && force != 0.0) {
                 velocitySum.x += dx * (force / dist);
                 velocitySum.y += dy * (force / dist);
+            }
+            let direction = vec2<f32>(dx, dy) / dist;
+            if (dist < params.magneticRadius && params.magneticRadius > 0.0) {
+                let falloff = 1.0 - dist / params.magneticRadius;
+                var fieldDirection = direction;
+                if (i32(params.magneticShape) == 1) {
+                    fieldDirection = vec2<f32>(3.0 * direction.x * direction.x - 1.0, 3.0 * direction.x * direction.y);
+                } else if (i32(params.magneticShape) == 2) {
+                    fieldDirection = vec2<f32>(-direction.y, direction.x);
+                }
+                velocitySum += fieldDirection * params.magneticForce * falloff;
+            }
+            if (params.chargeProduct != 0.0) {
+                velocitySum += direction * (params.chargeProduct / max(dist * dist, 1.0));
             }
         }
     }
