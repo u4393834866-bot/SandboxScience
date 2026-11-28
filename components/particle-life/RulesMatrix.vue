@@ -318,9 +318,10 @@ export default defineComponent({
             const [r1, g1, b1] = color1
             const [r2, g2, b2] = color2
 
-            const r = Math.round(r1 + (r2 - r1) * value)
-            const g = Math.round(g1 + (g2 - g1) * value)
-            const b = Math.round(b1 + (b2 - b1) * value)
+            const intensity = Math.min(1, value)
+            const r = Math.round(r1 + (r2 - r1) * intensity)
+            const g = Math.round(g1 + (g2 - g1) * intensity)
+            const b = Math.round(b1 + (b2 - b1) * intensity)
 
             return `rgb(${r}, ${g}, ${b})`
         }
