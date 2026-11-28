@@ -147,8 +147,15 @@
                         <Collapse label="Graphics Settings" icon="i-tabler-photo-cog text-emerald-500">
                             <RangeInput input label="Particle Size"
                                         tooltip="Controls the overall size of the particles in the simulation, allowing you to make them larger or smaller depending on your preference. This setting does not impact performance."
-                                        :min="0.000001" :max="6" :step="0.000001" v-model="particleLife.particleSize">
+                                        :min="0" :max="6" :step="0.000001" v-model="particleLife.particleSize">
                             </RangeInput>
+                            <div class="mt-2 flex items-center gap-2">
+                                <label class="text-xs text-slate-300 shrink-0">Exact size</label>
+                                <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+                                       :value="String(particleLife.particleSize)" @change="onParticleSizeChange"
+                                       class="min-w-0 flex-1 rounded-lg border border-slate-500/70 bg-slate-950 px-2 py-1.5 text-sm font-mono text-white"
+                                       placeholder="e.g. 0.000000000001 or 1e-20" />
+                            </div>
                             <RangeInput input label="Particle Opacity"
                                         tooltip="Adjust the opacity of the particles in the simulation. <br> This setting allows you to control how transparent or opaque the particles appear."
                                         :min="0" :max="1" :step="0.01" v-model="particleLife.particleOpacity" mt-2>
@@ -756,6 +763,14 @@ export default defineComponent({
         })
         // -------------------------------------------------------------------------------------------------------------
         // -------------------------------------------------------------------------------------------------------------
+        function onParticleSizeChange(event: Event) {
+            const raw = (event.target as HTMLInputElement).value.trim()
+            if (!raw) return
+            const value = Number(raw)
+            const gpuValue = Math.fround(value)
+            if (!Number.isFinite(value) || value < 0 || !Number.isFinite(gpuValue)) return
+            particleLife.particleSize = gpuValue
+        }
         function handleResize() {
             DEVICE_PIXEL_RATIO = window.devicePixelRatio || 1
             CANVAS_WIDTH = canvasRef.value!.width = Math.round(canvasRef.value!.clientWidth * DEVICE_PIXEL_RATIO)
@@ -865,13 +880,23 @@ export default defineComponent({
         function handleZoom(delta: number, isCentered: boolean = false) {
             lastZoomPositionX = isCentered ? cameraCenter.x : pointerX
             lastZoomPositionY = isCentered ? cameraCenter.y : pointerY
-            const zoomIntensity = 0.1
-            const zoomDelta = delta * zoomIntensity
-            targetZoomFactor = Math.max(0.000001, Math.min(1000000000.0, targetZoomFactor * (1 + zoomDelta)))
+            // Exponential zoom gives finer control at low magnification and much faster
+            // travel when zooming in. The upper limit intentionally favors extreme zoom-in.
+            const zoomIntensity = 0.2
+            targetZoomFactor = Math.max(1e-12, Math.min(1e15, targetZoomFactor * Math.exp(delta * zoomIntensity)))
         }
         const handleZoomSmoothing = () => {
             const zoomDiff = targetZoomFactor - zoomFactor
-            if (Math.abs(zoomDiff) < 0.001) return
+            // Use a relative threshold; an absolute 0.001 threshold prevented
+            // the camera from reaching very small zoom factors when zooming out.
+            if (Math.abs(zoomDiff) <= Math.max(1e-14, Math.abs(targetZoomFactor) * 1e-6)) {
+                if (zoomFactor !== targetZoomFactor) {
+                    zoomFactor = targetZoomFactor
+                    updateCameraScaleFactors()
+                    cameraChanged = true
+                }
+                return
+            }
 
             const mouseClipX = (lastZoomPositionX / CANVAS_WIDTH) * 2 - 1
             const mouseClipY = (lastZoomPositionY / CANVAS_HEIGHT) * 2 - 1
@@ -1891,7 +1916,9 @@ export default defineComponent({
 
             const paddedSize = Math.ceil(interactionData.byteLength / 16) * 16 // Ensure padded to 16 bytes
             const paddedInteractionData = new Uint8Array(paddedSize)
-            paddedInteractionData.set(interactionData)
+            // Copy the raw Float32 bytes. Uint8Array#set(Float32Array) converts
+            // numeric values to bytes and corrupts every interaction entry.
+            paddedInteractionData.set(new Uint8Array(interactionData.buffer, interactionData.byteOffset, interactionData.byteLength))
 
             if (!interactionMatrixBuffer || interactionMatrixBuffer.size !== paddedSize) {
                 if (interactionMatrixBuffer) interactionMatrixBuffer.destroy(); interactionMatrixBuffer = undefined;
@@ -3254,9 +3281,10 @@ export default defineComponent({
             animationFrameId = requestAnimationFrame(frame)
         }
         const updateRulesMatrixValue = (x: number, y: number, value: number) => {
-            const roundedValue = Math.round(value * 100) / 100
-            particleLife.rulesMatrix[x][y] = roundedValue
-            rulesMatrix[x][y] = roundedValue
+            if (!Number.isFinite(value) || !Number.isFinite(Math.fround(value))) return
+            const gpuValue = Math.fround(value)
+            particleLife.rulesMatrix[x][y] = gpuValue
+            rulesMatrix[x][y] = gpuValue
             updateInteractionMatrixBuffer()
         }
         const updateMinMatrixValue = (x: number, y: number, value: number) => {
@@ -3653,7 +3681,7 @@ export default defineComponent({
 
             return {
                 particleLife, canvasRef, fps, executionTime, displayedDeltaTime, showLiveDeltaTime, colorRgbStrings,
-                handleZoom, toggleFullscreen, isFullscreen, smoothCenterView, regenerateLife, step, randomizeRadius, randomizeRulesAndRadius,
+                handleZoom, onParticleSizeChange, toggleFullscreen, isFullscreen, smoothCenterView, regenerateLife, step, randomizeRadius, randomizeRulesAndRadius,
                 updateSimWidth, updateSimHeight, updateNumParticles, setNewNumParticles, setNewNumTypes,
                 updateRulesMatrixValue, updateMinMatrixValue, updateMaxMatrixValue, newRandomRulesMatrix,
                 updateRulesMatrix, updateParticlePositions, updateColors, loadPreset, updateSingleColor,
