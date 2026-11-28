@@ -147,7 +147,7 @@
                         <Collapse label="Graphics Settings" icon="i-tabler-photo-cog text-emerald-500">
                             <RangeInput input label="Particle Size"
                                         tooltip="Controls particle radius. Use the exact field for precise decimal or scientific-notation values."
-                                        :min="0" :max="6" :step="0.000000000001" v-model="particleLife.particleSize">
+                                        :min="0" :max="6" :step="0.000001" v-model="particleLife.particleSize">
                             </RangeInput>
                             <div class="mt-2 flex items-center gap-2">
                                 <label class="text-xs text-slate-300 shrink-0">Exact size</label>
