@@ -1994,6 +1994,8 @@ export default defineComponent({
             ensureMagneticSettings();
             updateInteractionMatrixBuffer();
             setCurrentMaxRadius(getCurrentMaxRadius());
+            setSimSize();
+            updateSimOptionsBuffer();
         };
         const updateInteractionMatrixBuffer = () => {
             ensureMagneticSettings();
