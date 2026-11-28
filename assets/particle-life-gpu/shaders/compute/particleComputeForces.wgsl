@@ -1,4 +1,5 @@
-struct InteractionMatrix { data: array<u32> };
+struct Interaction { rule: f32, minR: f32, maxR: f32 };
+struct InteractionMatrix { data: array<Interaction> };
 struct SimOptions {
     simWidth: f32,
     simHeight: f32,
@@ -53,12 +54,8 @@ fn getBinInfo(position: vec2f, options: SimOptions) -> BinInfo {
     return BinInfo(gridSize, binId, binIndex);
 }
 fn get_interaction(index: u32) -> vec3<f32> {
-    let word = interactions.data[index];
-//    let rule = (f32((word >> 0u) & 0xFFu) / 255.0) * 2.0 - 1.0;
-    let rule = fma(f32((word >> 0u) & 0xFFu), 1.0 / 127.5, -1.0);
-    let minR = f32((word >> 8u) & 0xFFu);
-    let maxR = f32((word >> 16u) & 0xFFFFu);
-    return vec3<f32>(rule, minR, maxR);
+    let interaction = interactions.data[index];
+    return vec3<f32>(interaction.rule, interaction.minR, interaction.maxR);
 }
 
 @group(0) @binding(0) var<storage, read> particlesSource : array<Particle>;
@@ -128,7 +125,7 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
                 }
 
                 let distSquared = dot(r, r);
-                if (distSquared < 0.0001) { continue; }
+                if (distSquared < 1e-20) { continue; }
 
                 let otherType = u32(other.particleType);
                 let interaction = get_interaction(myTypeOffset + otherType);
