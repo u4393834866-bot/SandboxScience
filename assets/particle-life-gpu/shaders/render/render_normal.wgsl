@@ -65,7 +65,7 @@ fn vertexMain(
 
     let cameraScale = vec2f(camera.scaleX, -camera.scaleY);
     let cameraCenter = vec2f(camera.centerX, camera.centerY);
-    let transformedCenterPos = fma(particleCenterPos, cameraScale, -cameraCenter * cameraScale);
+    let transformedCenterPos = (particleCenterPos - cameraCenter) * cameraScale;
 
     let quadOffset = QUAD_VERTICES[vertexIndex];
     let vertexOffset = quadOffset * options.particleSize * cameraScale;
