@@ -41,6 +41,8 @@ jobs:
           node-version: 22
           cache: npm
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - run: npm install
       - name: Generate complete static site
         run: npm run generate
