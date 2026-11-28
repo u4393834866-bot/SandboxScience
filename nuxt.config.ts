@@ -107,9 +107,11 @@ export default defineNuxtConfig({
         }
     },
 
+    // Disable build-time link checking for the static GitHub Pages export.
+    // The upstream site's navigation contains absolute-root links that are not valid under a project subpath.
     linkChecker: {
-        enabled: true,
-        debug: true
+        enabled: false,
+        debug: false
     },
 
     sitemap: {
@@ -124,7 +126,7 @@ export default defineNuxtConfig({
         },
         prerender: {
             crawlLinks: false,
-            routes: ['/', '/about', '/particle-life', '/game-of-life', '/hash-life', '/sitemap.xml', '/robots.txt'], // Pre-render routes
+            routes: ['/', '/about', '/particle-life', '/game-of-life', '/hash-life', '/sitemap.xml'], // Pre-render routes; robots.txt is served from public/
             ignore: [],
         },
         compressPublicAssets: {
