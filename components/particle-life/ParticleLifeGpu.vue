@@ -152,7 +152,7 @@
                             <div class="mt-2 flex items-center gap-2">
                                 <label class="text-xs text-slate-300 shrink-0">Exact size</label>
                                 <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
-                                       :value="String(particleLife.particleSize)" @change="onParticleSizeChange"
+                                       :value="particleSizeText" @input="onParticleSizeInput" @focus="isEditingParticleSize = true" @change="onParticleSizeChange" @blur="onParticleSizeBlur"
                                        class="min-w-0 flex-1 rounded-lg border border-slate-500/70 bg-slate-950 px-2 py-1.5 text-sm font-mono text-white"
                                        placeholder="e.g. 0.000000000001 or 1e-20" />
                             </div>
@@ -439,6 +439,8 @@ export default defineComponent({
         const { isFullscreen, toggle: toggleFullscreen } = useFullscreen(mainContainer)
         const { success, error } = useToasts()
         const particleLife = useParticleLifeGPUStore()
+        const particleSizeText = ref<string>(String(particleLife.particleSize))
+        let isEditingParticleSize = false
         const rulesOptions = RULES_OPTIONS
         const paletteOptions = PALETTE_OPTIONS
         const positionOptions = POSITION_OPTIONS
@@ -763,13 +765,23 @@ export default defineComponent({
         })
         // -------------------------------------------------------------------------------------------------------------
         // -------------------------------------------------------------------------------------------------------------
+        function onParticleSizeInput(event: Event) {
+            particleSizeText.value = (event.target as HTMLInputElement).value
+        }
         function onParticleSizeChange(event: Event) {
             const raw = (event.target as HTMLInputElement).value.trim()
-            if (!raw) return
             const value = Number(raw)
             const gpuValue = Math.fround(value)
-            if (!Number.isFinite(value) || value < 0 || !Number.isFinite(gpuValue)) return
+            if (!raw || !Number.isFinite(value) || value < 0 || !Number.isFinite(gpuValue)) {
+                particleSizeText.value = String(particleLife.particleSize)
+                return
+            }
             particleLife.particleSize = gpuValue
+            particleSizeText.value = raw
+        }
+        function onParticleSizeBlur() {
+            isEditingParticleSize = false
+            if (!particleSizeText.value.trim()) particleSizeText.value = String(particleLife.particleSize)
         }
         function handleResize() {
             DEVICE_PIXEL_RATIO = window.devicePixelRatio || 1
@@ -3432,7 +3444,10 @@ export default defineComponent({
 
         watchAndUpdateSimOptions(() => particleLife.particleOpacity, (value: number) => particleOpacity = value)
         watchAndUpdateSimOptions(() => particleLife.mirrorWrapCount, (value: number) => mirrorWrapCount = value)
-        watchAndUpdateSimOptions(() => particleLife.particleSize, (value: number) => PARTICLE_SIZE = value)
+        watchAndUpdateSimOptions(() => particleLife.particleSize, (value: number) => {
+            PARTICLE_SIZE = value
+            if (!isEditingParticleSize) particleSizeText.value = String(value)
+        })
         watchAndUpdateSimOptions(() => particleLife.repel, (value: number) => repel = value)
         watchAndUpdateSimOptions(() => particleLife.forceFactor, (value: number) => forceFactor = value)
         watchAndUpdateSimOptions(() => particleLife.frictionFactor, (value: number) => {
@@ -3681,7 +3696,7 @@ export default defineComponent({
 
             return {
                 particleLife, canvasRef, fps, executionTime, displayedDeltaTime, showLiveDeltaTime, colorRgbStrings,
-                handleZoom, onParticleSizeChange, toggleFullscreen, isFullscreen, smoothCenterView, regenerateLife, step, randomizeRadius, randomizeRulesAndRadius,
+                handleZoom, particleSizeText, onParticleSizeInput, onParticleSizeChange, onParticleSizeBlur, toggleFullscreen, isFullscreen, smoothCenterView, regenerateLife, step, randomizeRadius, randomizeRulesAndRadius,
                 updateSimWidth, updateSimHeight, updateNumParticles, setNewNumParticles, setNewNumTypes,
                 updateRulesMatrixValue, updateMinMatrixValue, updateMaxMatrixValue, newRandomRulesMatrix,
                 updateRulesMatrix, updateParticlePositions, updateColors, loadPreset, updateSingleColor,
