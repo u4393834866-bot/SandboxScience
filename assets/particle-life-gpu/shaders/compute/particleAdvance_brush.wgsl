@@ -76,8 +76,9 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
         distVec.x = distVec.x - width * round(distVec.x / width);
         distVec.y = distVec.y - height * round(distVec.y / height);
     }
-    let distSq = dot(distVec, distVec);
-    if (distSq < brush.brushRadius * brush.brushRadius && distSq > 0.0) {
+    let distScale = max(abs(distVec.x), abs(distVec.y));
+    let dist = select(0.0, distScale * sqrt(dot(distVec / max(distScale, 1e-30), distVec / max(distScale, 1e-30))), distScale > 0.0);
+    if (dist < brush.brushRadius && dist > 0.0) {
         var shouldApplyForce = (brushTypes.count == 0u);
         if (!shouldApplyForce) {
             let particleType = u32(particle.particleType);
@@ -89,7 +90,6 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
             }
         }
         if (shouldApplyForce) {
-            let dist = sqrt(distSq);
             let normalizedDist = dist / brush.brushRadius;
 
             let forceMagnitude = 1.0 - smoothstep(0.0, 1.0, normalizedDist);
