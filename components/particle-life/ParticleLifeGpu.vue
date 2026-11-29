@@ -2105,13 +2105,21 @@ export default defineComponent({
 
             const brushForce = brushType === 1 ? brushIntensity : brushType === 2 ? repulseForce : attractForce
 
+            // Keep the brush inside the visible world window when zoomed far in.
+            // A fixed world-space radius (the default is 220) would otherwise
+            // scatter newly drawn particles far outside the current viewport.
+            const visibleWorldWidth = 2 / Math.max(Math.abs(cameraScaleX), 1e-30)
+            const visibleWorldHeight = 2 / Math.max(Math.abs(cameraScaleY), 1e-30)
+            const visibleBrushLimit = Math.min(visibleWorldWidth, visibleWorldHeight) * 0.5
+            const effectiveBrushRadius = Math.min(Math.max(0, brushRadius), visibleBrushLimit)
+
             const brushOptionsData = new ArrayBuffer(28)
             const brushOptionsView = new DataView(brushOptionsData)
             brushOptionsView.setFloat32(0, brushClipX, true)
             brushOptionsView.setFloat32(4, brushClipY, true)
             brushOptionsView.setFloat32(8, brushVx, true)
             brushOptionsView.setFloat32(12, brushVy, true)
-            brushOptionsView.setFloat32(16, brushRadius, true)
+            brushOptionsView.setFloat32(16, effectiveBrushRadius, true)
             brushOptionsView.setFloat32(20, brushForce, true)
             brushOptionsView.setFloat32(24, brushDirectionalForce, true)
 
