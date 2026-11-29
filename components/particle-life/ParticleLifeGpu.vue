@@ -553,11 +553,6 @@ export default defineComponent({
         let panSmoothing: number = particleLife.panSmoothing // Smoothing factor for panning
         let cameraCenter = { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }
         let targetCameraCenter = { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 } // Target camera center for smooth movement
-        let coordinateOriginX = 0
-        let coordinateOriginY = 0
-        let microscopeRebased = false
-        let microscopeRebasePending = false
-        let microMotionScale = 1
         let cameraScaleX: number = 1.0 // Scale factor for X axis
         let cameraScaleY: number = 1.0 // Scale factor for Y axis
         let isDragging: boolean = false // Flag to check if the mouse is being dragged
@@ -827,7 +822,7 @@ export default defineComponent({
         function onZoomInput(event: Event) {
             zoomFactorText.value = (event.target as HTMLInputElement).value
         }
-        async function setExactZoom(rawValue: number) {
+        function setExactZoom(rawValue: number) {
             if (!Number.isFinite(rawValue) || rawValue <= 0) return
             const value = Math.max(0.15, Math.min(1e38, rawValue))
             targetZoomFactor = value
@@ -842,8 +837,6 @@ export default defineComponent({
                 driftCamTransitionProgress = 0
                 if (driftCamResetOnPan) initDriftCamera()
             }
-            if (value >= 1e8 && !microscopeRebased) await rebaseForMicroscope()
-            if (microscopeRebased) await updateMicroscopeMotionScale(value >= 1e8 ? Math.min(1, 1 / value) : 1)
         }
         function onZoomChange(event: Event) {
             const raw = (event.target as HTMLInputElement).value.trim()
@@ -966,11 +959,11 @@ export default defineComponent({
             }
         }
         function centerView() {
-            cameraCenter = { x: SIM_WIDTH_HALF - coordinateOriginX, y: SIM_HEIGHT_HALF - coordinateOriginY }
-            targetCameraCenter = { x: SIM_WIDTH_HALF - coordinateOriginX, y: SIM_HEIGHT_HALF - coordinateOriginY }
+            cameraCenter = { x: SIM_WIDTH_HALF, y: SIM_HEIGHT_HALF }
+            targetCameraCenter = { x: SIM_WIDTH_HALF, y: SIM_HEIGHT_HALF }
         }
         function smoothCenterView(position: boolean = true, zoom: boolean = true) {
-            if (position) targetCameraCenter = { x: SIM_WIDTH_HALF - coordinateOriginX, y: SIM_HEIGHT_HALF - coordinateOriginY }
+            if (position) targetCameraCenter = { x: SIM_WIDTH_HALF, y: SIM_HEIGHT_HALF }
             if (zoom) {
                 targetZoomFactor = Math.min(CANVAS_WIDTH / SIM_WIDTH, CANVAS_HEIGHT / SIM_HEIGHT)
                 lastZoomPositionX = CANVAS_WIDTH / 2
@@ -2186,7 +2179,6 @@ export default defineComponent({
         }
         const updateSimOptionsBuffer = () => {
             const simOptionsData = new ArrayBuffer(80)
-            const effectiveForceFactor = forceFactor * microMotionScale
             const simOptionsView = new DataView(simOptionsData)
             simOptionsView.setFloat32(0, SIM_WIDTH, true)
             simOptionsView.setFloat32(4, SIM_HEIGHT, true)
@@ -2199,7 +2191,7 @@ export default defineComponent({
             simOptionsView.setFloat32(32, particleOpacity, true)
             simOptionsView.setUint32(36, isWallRepel ? 1 : 0, true)
             simOptionsView.setUint32(40, isWallWrap ? 1 : 0, true)
-            simOptionsView.setFloat32(44, effectiveForceFactor, true)
+            simOptionsView.setFloat32(44, forceFactor, true)
             simOptionsView.setFloat32(48, frictionFactor, true)
             simOptionsView.setFloat32(52, repel, true)
             // Extended grid parameters for spatial hashing no walls
@@ -3521,57 +3513,6 @@ export default defineComponent({
             device.queue.writeBuffer(particleBuffer!, 0, particles)
         }
         // -------------------------------------------------------------------------------------------------------------
-        async function rebaseForMicroscope() {
-            if (microscopeRebasePending || microscopeRebased || !particleBuffer || isWallWrap || isWallRepel) return
-            microscopeRebasePending = true
-            const wasRunning = particleLife.isRunning
-            particleLife.isRunning = false
-            try {
-                await device.queue.onSubmittedWorkDone()
-                const data = await readBufferFromGPU(particleBuffer, NUM_PARTICLES * 5 * 4)
-                const particles = new Float32Array(data)
-                const offsetX = cameraCenter.x
-                const offsetY = cameraCenter.y
-                for (let i = 0; i < NUM_PARTICLES; i++) {
-                    const p = i * 5
-                    particles[p] -= offsetX
-                    particles[p + 1] -= offsetY
-                }
-                device.queue.writeBuffer(particleBuffer, 0, particles)
-                coordinateOriginX += offsetX
-                coordinateOriginY += offsetY
-                cameraCenter = { x: 0, y: 0 }
-                targetCameraCenter = { x: 0, y: 0 }
-                microscopeRebased = true
-                cameraChanged = true
-                trajectorySnapshot = new Float32Array(0)
-            } finally {
-                microscopeRebasePending = false
-                particleLife.isRunning = wasRunning
-            }
-        }
-        async function updateMicroscopeMotionScale(nextScale: number) {
-            if (!particleBuffer || !microscopeRebased || !Number.isFinite(nextScale) || nextScale <= 0) return
-            const ratio = nextScale / microMotionScale
-            if (!Number.isFinite(ratio) || Math.abs(ratio - 1) < 1e-12) return
-            const wasRunning = particleLife.isRunning
-            particleLife.isRunning = false
-            try {
-                await device.queue.onSubmittedWorkDone()
-                const data = await readBufferFromGPU(particleBuffer, NUM_PARTICLES * 5 * 4)
-                const particles = new Float32Array(data)
-                for (let i = 0; i < NUM_PARTICLES; i++) {
-                    const p = i * 5
-                    particles[p + 2] *= ratio
-                    particles[p + 3] *= ratio
-                }
-                device.queue.writeBuffer(particleBuffer, 0, particles)
-                microMotionScale = nextScale
-                updateSimOptionsBuffer()
-            } finally {
-                particleLife.isRunning = wasRunning
-            }
-        }
         async function readBufferFromGPU(buffer: GPUBuffer, size: number): Promise<ArrayBuffer> {
             const readBuffer = device.createBuffer({
                 size,
