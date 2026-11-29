@@ -101,17 +101,19 @@ fn wrapCell(c:i32)->i32{return (c%i32(u.gridWidth)+i32(u.gridWidth))%i32(u.gridW
   var cx=cellX+ox;var cy=cellY+oy;
   if(u.walls==0u){cx=wrapCell(cx);cy=wrapCell(cy);}else{if(cx<0||cy<0||cx>=i32(u.gridWidth)||cy>=i32(u.gridWidth)){continue;}}
   let cell=u32(cy)*u.gridWidth+u32(cx);var j=heads[cell];var guard=0u;
-  loop{if(j<0||guard>=256u){break;}let b=src[u32(j)];if(u32(j)!=i){
+  loop{if(j<0||guard>=u.count){break;}let b=src[u32(j)];if(u32(j)!=i){
    var d=b.pos-a.pos;
    if(u.walls==0u){if(d.x>u.worldX*.5){d.x-=u.worldX;}if(d.x< -u.worldX*.5){d.x+=u.worldX;}if(d.y>u.worldY*.5){d.y-=u.worldY;}if(d.y< -u.worldY*.5){d.y+=u.worldY;}}
-   let d2=dot(d,d);let dist=sqrt(max(d2,1e-12));if(dist<u.range&&dist>1e-6){
-    let direction=d/dist;let softened=d2+u.soft*u.soft+1.0;
-    var magnitude=(u.gravity*a.mass*b.mass+u.electric*a.charge*b.charge)/softened;
-    magnitude+=matrix[a.kind*4u+b.kind]*u.shortForce*.035*exp(-dist/max(u.range,1.0)*3.0);
-    magnitude=clamp(magnitude,-180.0,180.0);
-    force+=direction*magnitude;
+   let d2=dot(d,d);let dist=sqrt(max(d2,1e-12));if(dist>1e-6){
+    let direction=d/dist;
+    if(dist<u.range){
+     let softened=d2+u.soft*u.soft+1.0;
+     var magnitude=(u.gravity*a.mass*b.mass-u.electric*a.charge*b.charge)/softened;
+     magnitude+=matrix[a.kind*4u+b.kind]*u.shortForce*.035*exp(-dist/max(u.range,1.0)*3.0);
+     magnitude=clamp(magnitude,-180.0,180.0);force+=direction*magnitude;
+    }
     let minDist=a.radius+b.radius;
-    if(dist<minDist){let overlap=minDist-dist;let push=overlap*.5*u.soft; a.pos-=direction*push;
+    if(dist<minDist){let overlap=minDist-dist;let push=overlap*.5*u.soft;a.pos-=direction*push;
       let rel=dot(b.vel-a.vel,direction);
       if(rel<0.0){let impulse=-(1.0+u.bounce)*rel/(1.0/max(a.mass,.01)+1.0/max(b.mass,.01));a.vel-=direction*(impulse/max(a.mass,.01));}
     }
@@ -175,7 +177,7 @@ function ensureCapacity(required){
  createBindGroups();
 }
 function createBindGroups(){
- if(!particleBuffer)return;
+ if(!particleBuffer||!outputBuffer)return;
  fillGroup=device.createBindGroup({layout:fillPipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:particleBuffer}},{binding:1,resource:{buffer:headsBuffer}},{binding:2,resource:{buffer:nextBuffer}},{binding:3,resource:{buffer:paramBuffer}}]});
  forceGroup=device.createBindGroup({layout:forcePipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:particleBuffer}},{binding:1,resource:{buffer:outputBuffer}},{binding:2,resource:{buffer:headsBuffer}},{binding:3,resource:{buffer:nextBuffer}},{binding:4,resource:{buffer:matrixBuffer}},{binding:5,resource:{buffer:paramBuffer}}]});
  renderGroup=device.createBindGroup({layout:renderPipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:particleBuffer}},{binding:1,resource:{buffer:renderBuffer}}]});
