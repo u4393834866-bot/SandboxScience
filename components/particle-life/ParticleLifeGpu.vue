@@ -205,7 +205,7 @@
                                             class="rounded-md bg-slate-700/70 hover:bg-slate-600/80 px-1 py-1 text-xs text-slate-200"
                                             @click="setExactZoom(Math.pow(10, power))">10^{{ power }}</button>
                                 </div>
-                                <p class="text-[10px] text-slate-500 mt-1">Experimental extreme zoom. For a particle radius of 10^-35, use a zoom near 10^38. At this scale the GPU's 32-bit coordinates limit detail between nearby particles.</p>
+                                <p class="text-[10px] text-slate-500 mt-1">Microscope mode rescales the unbounded simulation into local coordinates. For particles with radius 10^-35, set Exact size to 1e-35 and zoom to 10^38. Boundary modes must be set to None.</p>
                             </div>
                             <RangeInput input label="Zoom Smoothing"
                                         tooltip="Adjusts the smoothness of the zoom. <br> Lower values result in a slower, more fluid zoom, while higher values make it faster and more abrupt."
