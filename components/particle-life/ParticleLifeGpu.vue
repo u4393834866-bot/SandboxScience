@@ -553,6 +553,11 @@ export default defineComponent({
         let panSmoothing: number = particleLife.panSmoothing // Smoothing factor for panning
         let cameraCenter = { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }
         let targetCameraCenter = { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 } // Target camera center for smooth movement
+        // Scale the complete simulation into camera-relative local units at extreme zoom.
+        let coordinateScale = 1
+        let coordinateOriginX = 0
+        let coordinateOriginY = 0
+        let microscopeScalePending = false
         let cameraScaleX: number = 1.0 // Scale factor for X axis
         let cameraScaleY: number = 1.0 // Scale factor for Y axis
         let isDragging: boolean = false // Flag to check if the mouse is being dragged
@@ -822,8 +827,8 @@ export default defineComponent({
         function onZoomInput(event: Event) {
             zoomFactorText.value = (event.target as HTMLInputElement).value
         }
-        function setExactZoom(rawValue: number) {
-            if (!Number.isFinite(rawValue) || rawValue <= 0) return
+        async function setExactZoom(rawValue: number) {
+            if (!Number.isFinite(rawValue) || rawValue <= 0 || microscopeScalePending) return
             const value = Math.max(0.15, Math.min(1e38, rawValue))
             targetZoomFactor = value
             zoomFactor = value
@@ -837,6 +842,8 @@ export default defineComponent({
                 driftCamTransitionProgress = 0
                 if (driftCamResetOnPan) initDriftCamera()
             }
+            const nextScale = value >= 1e8 && !isWallWrap && !isWallRepel ? 1 / value : 1
+            await applyCoordinateScale(nextScale)
         }
         function onZoomChange(event: Event) {
             const raw = (event.target as HTMLInputElement).value.trim()
@@ -901,16 +908,23 @@ export default defineComponent({
             if (!isTrajectoryModeActive.value) drawTrajectoryOverlay()
         }
         function setSimSizeBasedOnScreen() {
-            particleLife.simWidth = SIM_WIDTH = baseSimWidth = CANVAS_WIDTH
-            particleLife.simHeight = SIM_HEIGHT = baseSimHeight = CANVAS_HEIGHT
+            baseSimWidth = CANVAS_WIDTH
+            baseSimHeight = CANVAS_HEIGHT
+            particleLife.simWidth = SIM_WIDTH = baseSimWidth * coordinateScale
+            particleLife.simHeight = SIM_HEIGHT = baseSimHeight * coordinateScale
             SIM_WIDTH_HALF = SIM_WIDTH * 0.5
             SIM_HEIGHT_HALF = SIM_HEIGHT * 0.5
             updateCameraScaleFactors()
         }
         function setSimSize() {
             if (useSpatialHash && isWallWrap) {
-                particleLife.simWidth = SIM_WIDTH = CELL_SIZE * Math.round(baseSimWidth / CELL_SIZE)
-                particleLife.simHeight = SIM_HEIGHT = CELL_SIZE * Math.round(baseSimHeight / CELL_SIZE)
+                particleLife.simWidth = SIM_WIDTH = CELL_SIZE * Math.round(baseSimWidth / Math.max(CELL_SIZE, 1e-30))
+                particleLife.simHeight = SIM_HEIGHT = CELL_SIZE * Math.round(baseSimHeight / Math.max(CELL_SIZE, 1e-30))
+            } else {
+                SIM_WIDTH = baseSimWidth * coordinateScale
+                SIM_HEIGHT = baseSimHeight * coordinateScale
+                particleLife.simWidth = SIM_WIDTH
+                particleLife.simHeight = SIM_HEIGHT
             }
             SIM_WIDTH_HALF = SIM_WIDTH * 0.5
             SIM_HEIGHT_HALF = SIM_HEIGHT * 0.5
@@ -959,11 +973,13 @@ export default defineComponent({
             }
         }
         function centerView() {
-            cameraCenter = { x: SIM_WIDTH_HALF, y: SIM_HEIGHT_HALF }
-            targetCameraCenter = { x: SIM_WIDTH_HALF, y: SIM_HEIGHT_HALF }
+            const centerX = (baseSimWidth * 0.5 - coordinateOriginX) * coordinateScale
+            const centerY = (baseSimHeight * 0.5 - coordinateOriginY) * coordinateScale
+            cameraCenter = { x: centerX, y: centerY }
+            targetCameraCenter = { x: centerX, y: centerY }
         }
         function smoothCenterView(position: boolean = true, zoom: boolean = true) {
-            if (position) targetCameraCenter = { x: SIM_WIDTH_HALF, y: SIM_HEIGHT_HALF }
+            if (position) targetCameraCenter = { x: (baseSimWidth * 0.5 - coordinateOriginX) * coordinateScale, y: (baseSimHeight * 0.5 - coordinateOriginY) * coordinateScale }
             if (zoom) {
                 targetZoomFactor = Math.min(CANVAS_WIDTH / SIM_WIDTH, CANVAS_HEIGHT / SIM_HEIGHT)
                 lastZoomPositionX = CANVAS_WIDTH / 2
@@ -2111,7 +2127,7 @@ export default defineComponent({
             const visibleWorldWidth = 2 / Math.max(Math.abs(cameraScaleX), 1e-30)
             const visibleWorldHeight = 2 / Math.max(Math.abs(cameraScaleY), 1e-30)
             const visibleBrushLimit = Math.min(visibleWorldWidth, visibleWorldHeight) * 0.5
-            const effectiveBrushRadius = Math.min(Math.max(0, brushRadius), visibleBrushLimit)
+            const effectiveBrushRadius = Math.min(Math.max(0, brushRadius * coordinateScale), visibleBrushLimit)
 
             const brushOptionsData = new ArrayBuffer(28)
             const brushOptionsView = new DataView(brushOptionsData)
@@ -2191,7 +2207,7 @@ export default defineComponent({
             simOptionsView.setFloat32(32, particleOpacity, true)
             simOptionsView.setUint32(36, isWallRepel ? 1 : 0, true)
             simOptionsView.setUint32(40, isWallWrap ? 1 : 0, true)
-            simOptionsView.setFloat32(44, forceFactor, true)
+            simOptionsView.setFloat32(44, forceFactor * coordinateScale, true)
             simOptionsView.setFloat32(48, frictionFactor, true)
             simOptionsView.setFloat32(52, repel, true)
             // Extended grid parameters for spatial hashing no walls
@@ -2262,8 +2278,8 @@ export default defineComponent({
                 for (let b = 0; b < NUM_TYPES; b++) {
                     const index = (a * NUM_TYPES + b) * stride;
                     interactionData[index] = rulesMatrix[a][b];
-                    interactionData[index + 1] = minRadiusMatrix[a][b];
-                    interactionData[index + 2] = maxRadiusMatrix[a][b];
+                    interactionData[index + 1] = minRadiusMatrix[a][b] * coordinateScale;
+                    interactionData[index + 2] = maxRadiusMatrix[a][b] * coordinateScale;
                 }
             }
 
@@ -3513,6 +3529,71 @@ export default defineComponent({
             device.queue.writeBuffer(particleBuffer!, 0, particles)
         }
         // -------------------------------------------------------------------------------------------------------------
+        async function applyCoordinateScale(nextScale: number) {
+            if (!particleBuffer || !Number.isFinite(nextScale) || nextScale <= 0) return
+            if (isWallWrap || isWallRepel) return // Finite wall coordinates are not rebased by microscope mode.
+            const ratio = nextScale / coordinateScale
+            if (!Number.isFinite(ratio) || Math.abs(ratio - 1) < 1e-12) return
+            microscopeScalePending = true
+            const wasRunning = particleLife.isRunning
+            particleLife.isRunning = false
+            try {
+                await device.queue.onSubmittedWorkDone()
+                const data = await readBufferFromGPU(particleBuffer, NUM_PARTICLES * 5 * 4)
+                const particles = new Float32Array(data)
+                if (coordinateScale === 1 && nextScale !== 1) {
+                    // Anchor the microscope view on the particle nearest the current camera center.
+                    let nearest = 0
+                    let nearestDistance = Number.POSITIVE_INFINITY
+                    for (let i = 0; i < NUM_PARTICLES; i++) {
+                        const p = i * 5
+                        const dx = particles[p] - cameraCenter.x
+                        const dy = particles[p + 1] - cameraCenter.y
+                        const d = dx * dx + dy * dy
+                        if (d < nearestDistance) { nearestDistance = d; nearest = p }
+                    }
+                    coordinateOriginX = particles[nearest]
+                    coordinateOriginY = particles[nearest + 1]
+                    for (let i = 0; i < NUM_PARTICLES; i++) {
+                        const p = i * 5
+                        particles[p] = (particles[p] - coordinateOriginX) * nextScale
+                        particles[p + 1] = (particles[p + 1] - coordinateOriginY) * nextScale
+                        particles[p + 2] *= nextScale
+                        particles[p + 3] *= nextScale
+                    }
+                    cameraCenter = { x: 0, y: 0 }
+                    targetCameraCenter = { x: 0, y: 0 }
+                } else {
+                    for (let i = 0; i < NUM_PARTICLES; i++) {
+                        const p = i * 5
+                        particles[p] *= ratio
+                        particles[p + 1] *= ratio
+                        particles[p + 2] *= ratio
+                        particles[p + 3] *= ratio
+                    }
+                    cameraCenter.x *= ratio
+                    cameraCenter.y *= ratio
+                    targetCameraCenter.x *= ratio
+                    targetCameraCenter.y *= ratio
+                }
+                device.queue.writeBuffer(particleBuffer, 0, particles)
+                coordinateScale = nextScale
+                SIM_WIDTH = baseSimWidth * coordinateScale
+                SIM_HEIGHT = baseSimHeight * coordinateScale
+                SIM_WIDTH_HALF = SIM_WIDTH * 0.5
+                SIM_HEIGHT_HALF = SIM_HEIGHT * 0.5
+                CELL_SIZE = Math.max(1, Math.ceil(currentMaxRadius / CELL_SUBDIVISIONS)) * coordinateScale
+                setSimSize()
+                updateSimOptionsBuffer()
+                updateInteractionMatrixBuffer()
+                updateBrushOptionsBuffer()
+                cameraChanged = true
+                trajectorySnapshot = new Float32Array(0)
+            } finally {
+                microscopeScalePending = false
+                particleLife.isRunning = wasRunning
+            }
+        }
         async function readBufferFromGPU(buffer: GPUBuffer, size: number): Promise<ArrayBuffer> {
             const readBuffer = device.createBuffer({
                 size,
@@ -3616,13 +3697,15 @@ export default defineComponent({
         const updateSimWidth = (newWidth: number | Event) => {
             if (typeof(newWidth) !== 'number') return // Prevent input event like unfocus
             if (particleLife.linkProportions) particleLife.simHeight = SIM_HEIGHT = baseSimHeight = Math.round(SIM_HEIGHT * (newWidth / SIM_WIDTH))
-            particleLife.simWidth = SIM_WIDTH = baseSimWidth = newWidth
+            particleLife.simWidth = SIM_WIDTH = baseSimWidth = newWidth * coordinateScale
+            baseSimWidth = newWidth
             applySimResize()
         }
         const updateSimHeight = (newHeight: number | Event) => {
             if (typeof(newHeight) !== 'number') return // Prevent input event like unfocus
             if (particleLife.linkProportions) particleLife.simWidth = SIM_WIDTH = baseSimWidth = Math.round(SIM_WIDTH * (newHeight / SIM_HEIGHT))
-            particleLife.simHeight = SIM_HEIGHT = baseSimHeight = newHeight
+            particleLife.simHeight = SIM_HEIGHT = baseSimHeight = newHeight * coordinateScale
+            baseSimHeight = newHeight
             applySimResize()
         }
         const applySimResize = async () => {
@@ -3690,7 +3773,7 @@ export default defineComponent({
             if (currentMaxRadius === value) return
             currentMaxRadius = value
             particleLife.currentMaxRadius = value
-            CELL_SIZE = Math.max(1, Math.ceil(currentMaxRadius / CELL_SUBDIVISIONS))
+            CELL_SIZE = Math.max(1, Math.ceil(currentMaxRadius / CELL_SUBDIVISIONS)) * coordinateScale
 
             setSimSize()
             updateSimOptionsBuffer()
@@ -3827,7 +3910,7 @@ export default defineComponent({
         watch(() => particleLife.debugMaxParticleCount, (value: number) => { debugMaxParticleCount = value; updateDebugOptionsBuffer(); })
         watch(() => particleLife.cellSubdivisions, (value: number) => {
             CELL_SUBDIVISIONS = value
-            CELL_SIZE = Math.ceil(currentMaxRadius / CELL_SUBDIVISIONS)
+            CELL_SIZE = Math.max(1, Math.ceil(currentMaxRadius / CELL_SUBDIVISIONS)) * coordinateScale
             setSimSize()
             updateSimOptionsBuffer()
         })
