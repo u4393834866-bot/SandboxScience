@@ -2194,7 +2194,7 @@ export default defineComponent({
             }
         }
         const updateSimOptionsBuffer = () => {
-            const simOptionsData = new ArrayBuffer(80)
+            const simOptionsData = new ArrayBuffer(96)
             const simOptionsView = new DataView(simOptionsData)
             simOptionsView.setFloat32(0, SIM_WIDTH, true)
             simOptionsView.setFloat32(4, SIM_HEIGHT, true)
@@ -2207,7 +2207,7 @@ export default defineComponent({
             simOptionsView.setFloat32(32, particleOpacity, true)
             simOptionsView.setUint32(36, isWallRepel ? 1 : 0, true)
             simOptionsView.setUint32(40, isWallWrap ? 1 : 0, true)
-            simOptionsView.setFloat32(44, forceFactor * coordinateScale, true)
+            simOptionsView.setFloat32(44, forceFactor, true)
             simOptionsView.setFloat32(48, frictionFactor, true)
             simOptionsView.setFloat32(52, repel, true)
             // Extended grid parameters for spatial hashing no walls
@@ -2217,6 +2217,7 @@ export default defineComponent({
             simOptionsView.setUint32(68, GRID_OFFSET_Y, true)
             simOptionsView.setUint32(72, mirrorWrapCount, true)
             simOptionsView.setUint32(76, CELL_SUBDIVISIONS, true)
+            simOptionsView.setFloat32(80, coordinateScale, true)
 
             if (!simOptionsBuffer) {
                 simOptionsBuffer = device.createBuffer({
@@ -2230,6 +2231,7 @@ export default defineComponent({
                 // Skip writing numParticles during erase to avoid conflicts with GPU-side copyBufferToBuffer
                 device.queue.writeBuffer(simOptionsBuffer, 0, simOptionsData, 0, 20)
                 device.queue.writeBuffer(simOptionsBuffer, 24, simOptionsData, 24, 56)
+                device.queue.writeBuffer(simOptionsBuffer, 80, simOptionsData, 80, 4)
             } else {
                 device.queue.writeBuffer(simOptionsBuffer, 0, simOptionsData)
             }
@@ -3558,8 +3560,6 @@ export default defineComponent({
                         const p = i * 5
                         particles[p] = (particles[p] - coordinateOriginX) * nextScale
                         particles[p + 1] = (particles[p + 1] - coordinateOriginY) * nextScale
-                        particles[p + 2] *= nextScale
-                        particles[p + 3] *= nextScale
                     }
                     cameraCenter = { x: 0, y: 0 }
                     targetCameraCenter = { x: 0, y: 0 }
@@ -3568,8 +3568,6 @@ export default defineComponent({
                         const p = i * 5
                         particles[p] *= ratio
                         particles[p + 1] *= ratio
-                        particles[p + 2] *= ratio
-                        particles[p + 3] *= ratio
                     }
                     cameraCenter.x *= ratio
                     cameraCenter.y *= ratio
@@ -3696,16 +3694,22 @@ export default defineComponent({
         // -------------------------------------------------------------------------------------------------------------
         const updateSimWidth = (newWidth: number | Event) => {
             if (typeof(newWidth) !== 'number') return // Prevent input event like unfocus
-            if (particleLife.linkProportions) particleLife.simHeight = SIM_HEIGHT = baseSimHeight = Math.round(SIM_HEIGHT * (newWidth / SIM_WIDTH))
-            particleLife.simWidth = SIM_WIDTH = baseSimWidth = newWidth * coordinateScale
+            if (particleLife.linkProportions) {
+                baseSimHeight = Math.round(baseSimHeight * (newWidth / (baseSimWidth || newWidth)))
+                SIM_HEIGHT = particleLife.simHeight = baseSimHeight * coordinateScale
+            }
             baseSimWidth = newWidth
+            SIM_WIDTH = particleLife.simWidth = baseSimWidth * coordinateScale
             applySimResize()
         }
         const updateSimHeight = (newHeight: number | Event) => {
             if (typeof(newHeight) !== 'number') return // Prevent input event like unfocus
-            if (particleLife.linkProportions) particleLife.simWidth = SIM_WIDTH = baseSimWidth = Math.round(SIM_WIDTH * (newHeight / SIM_HEIGHT))
-            particleLife.simHeight = SIM_HEIGHT = baseSimHeight = newHeight * coordinateScale
+            if (particleLife.linkProportions) {
+                baseSimWidth = Math.round(baseSimWidth * (newHeight / (baseSimHeight || newHeight)))
+                SIM_WIDTH = particleLife.simWidth = baseSimWidth * coordinateScale
+            }
             baseSimHeight = newHeight
+            SIM_HEIGHT = particleLife.simHeight = baseSimHeight * coordinateScale
             applySimResize()
         }
         const applySimResize = async () => {
