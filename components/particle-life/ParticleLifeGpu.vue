@@ -1511,6 +1511,13 @@ export default defineComponent({
                 const mapped = readback.getMappedRange()
                 if (readback === trajectoryReadbackBuffer) {
                     trajectorySnapshot = new Float32Array(mapped.slice(0))
+                    // GPU stores velocity in base simulation units; forecast positions use scaled local coordinates.
+                    if (coordinateScale !== 1) {
+                        for (let i = 0; i < trajectorySnapshot.length; i += 5) {
+                            trajectorySnapshot[i + 2] *= coordinateScale
+                            trajectorySnapshot[i + 3] *= coordinateScale
+                        }
+                    }
                 }
                 readback.unmap()
             }).catch(() => {
