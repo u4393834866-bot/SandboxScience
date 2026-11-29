@@ -135,7 +135,7 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
                 let maxR = interaction.z;
 
                 if (dist < maxR && maxR > 0.0) {
-                    let invDist = 1.0 / dist;
+                    let invDist = min(1.0 / dist, 1e38);
                     let minR = interaction.y;
                     var force : f32;
 
