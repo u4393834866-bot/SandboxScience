@@ -18,6 +18,7 @@ struct SimOptions {
     gridOffsetX: u32,
     gridOffsetY: u32,
     mirrorWrapCount: u32,
+    cellSubdivisions: u32,
     coordinateScale: f32,
 };
 struct Particle {
