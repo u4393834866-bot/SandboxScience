@@ -77,7 +77,11 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
         distVec.y = distVec.y - height * round(distVec.y / height);
     }
     let distScale = max(abs(distVec.x), abs(distVec.y));
-    let dist = select(0.0, distScale * sqrt(dot(distVec / max(distScale, 1e-30), distVec / max(distScale, 1e-30))), distScale > 0.0);
+    var dist = 0.0;
+    if (distScale > 0.0) {
+        let normalizedDistVec = distVec / distScale;
+        dist = distScale * sqrt(dot(normalizedDistVec, normalizedDistVec));
+    }
     if (dist < brush.brushRadius && dist > 0.0) {
         var shouldApplyForce = (brushTypes.count == 0u);
         if (!shouldApplyForce) {
