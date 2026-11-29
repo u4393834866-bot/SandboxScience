@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<title>PHYSICA — экспериментальная вселенная</title>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#101827;--panel2:#151f31;--line:#26364c;--text:#e8f0fc;--muted:#8fa2bd;--cyan:#62d8ed;--green:#83e0ad;--orange:#ffb86b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+header{height:58px;display:flex;align-items:center;gap:18px;padding:0 18px;border-bottom:1px solid var(--line);background:#0c1320}
+.logo{font-weight:900;letter-spacing:.16em;color:var(--cyan);font-size:16px}.subtitle{color:var(--muted);font-size:12px}.top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+button,select,input{font:inherit}button{border:1px solid var(--line);background:#182438;color:var(--text);border-radius:8px;padding:8px 11px;cursor:pointer}button:hover{border-color:#4c7992;background:#203149}button.primary{background:#164357;border-color:#287b92;color:#dffaff}button.active{border-color:var(--cyan);color:var(--cyan);background:#123140}button:disabled{opacity:.4;cursor:not-allowed}
+main{height:calc(100vh - 58px);display:grid;grid-template-columns:minmax(0,1fr) 340px}
+.stage{position:relative;min-width:0;background:radial-gradient(ellipse at 50% 45%,#111e30 0,#080d18 72%);overflow:hidden}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:16px;top:14px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.pill{background:#0b1422d9;border:1px solid #2a3d55;border-radius:8px;padding:6px 9px;color:#a9bdd6;font-size:11px;backdrop-filter:blur(8px)}
+.pill b{color:#f0f7ff;font-variant-numeric:tabular-nums}
+.hint{position:absolute;bottom:14px;left:16px;color:#8fa2bd;background:#0b1422d9;border:1px solid #26364c;border-radius:8px;padding:7px 10px;font-size:11px;pointer-events:none}
+.panel{overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px;scrollbar-color:#344861 #101827}
+.section{border:1px solid var(--line);background:#111b2a;border-radius:11px;padding:12px;margin-bottom:11px}
+.section h3{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:#a9c0d9;margin:0 0 11px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
+.row label{color:#b7c7db;font-size:12px}.value{color:var(--cyan);font-variant-numeric:tabular-nums;font-size:12px;min-width:55px;text-align:right}
+input[type=range]{width:100%;accent-color:var(--cyan);cursor:pointer}
+.control{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;margin:10px 0}
+.control input{grid-column:1/-1}
+select,input[type=number]{background:#0b1422;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-width:0}
+select{width:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.preset{font-size:11px;padding:8px 4px}
+.type{display:flex;align-items:center;gap:7px;font-size:11px;color:#b9c9dc;margin:7px 0}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;box-shadow:0 0 12px currentColor}
+.matrix{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.matrix input{width:100%;padding:6px 2px;text-align:center;font-size:11px}
+.matrix small{font-size:10px;color:var(--muted);text-align:center}
+.check{display:flex;align-items:center;gap:8px;color:#b7c7db;font-size:12px;margin:8px 0}.check input{accent-color:var(--cyan)}
+.note{color:#8195af;font-size:11px;margin:8px 0 0}
+.footer{font-size:10px;color:#657b97;text-align:center;padding:6px}
+@media(max-width:850px){body{overflow:auto}main{height:auto;min-height:calc(100vh - 58px);grid-template-columns:1fr}.stage{height:55vh;min-height:350px}.panel{border-left:0;border-top:1px solid var(--line);overflow:visible}.subtitle{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">PHYSICA</div><div class="subtitle">экспериментальная модель материи · лаборатория 01</div>
+  <div class="top-actions"><button id="pauseBtn" class="primary">Ⅱ Пауза</button><button id="stepBtn">Шаг</button><button id="resetBtn">↻ Перезапуск</button></div>
+</header>
+<main>
+<section class="stage" id="stage">
+  <canvas id="world"></canvas>
+  <div class="hud">
+    <div class="pill">Частиц: <b id="countHud">0</b></div>
+    <div class="pill">Время: <b id="timeHud">0.00</b></div>
+    <div class="pill">Энергия: <b id="energyHud">0</b></div>
+    <div class="pill">FPS: <b id="fpsHud">0</b></div>
+  </div>
+  <div class="hint">ЛКМ — добавить частицы · перетаскивание — поток · колесо — масштаб · ПКМ — двигать обзор</div>
+</section>
+<aside class="panel">
+  <div class="section">
+    <h3>Начальные условия</h3>
+    <div class="grid2">
+      <button class="preset" data-preset="gas">Идеальный газ</button><button class="preset" data-preset="gravity">Гравитация</button>
+      <button class="preset" data-preset="plasma">Плазма</button><button class="preset" data-preset="liquid">Жидкость</button>
+      <button class="preset" data-preset="life">Самоорганизация</button><button class="preset" data-preset="orbit">Орбитальная система</button>
+    </div>
+    <div class="row"><label for="count">Количество частиц при сбросе</label><input id="count" type="number" min="10" max="700" value="180" style="width:78px"></div>
+    <div class="row"><label for="spawnMode">Размещение</label><select id="spawnMode"><option value="random">Случайное облако</option><option value="center">Из центра</option><option value="ring">Кольцо</option><option value="grid">Решётка</option></select></div>
+    <button id="seedBtn" class="primary" style="width:100%;margin-top:6px">Создать новую систему</button>
+  </div>
+  <div class="section">
+    <h3>Фундаментальные силы</h3>
+    <div class="control"><label>Гравитация G</label><span class="value" id="gravityVal"></span><input id="gravity" type="range" min="-300" max="300" step="1" value="0"></div>
+    <div class="control"><label>Электрическое взаимодействие K</label><span class="value" id="electricVal"></span><input id="electric" type="range" min="-300" max="300" step="1" value="0"></div>
+    <div class="control"><label>Дальность коротких сил</label><span class="value" id="rangeVal"></span><input id="range" type="range" min="8" max="180" step="1" value="55"></div>
+    <div class="control"><label>Сила коротких взаимодействий</label><span class="value" id="shortVal"></span><input id="short" type="range" min="0" max="300" step="1" value="65"></div>
+    <div class="control"><label>Мягкость столкновений</label><span class="value" id="softVal"></span><input id="soft" type="range" min="0" max="100" step="1" value="82"></div>
+    <p class="note">Положительная гравитация притягивает массы. Одноимённые заряды отталкиваются, разноимённые — притягиваются. Короткие силы задаются матрицей ниже.</p>
+  </div>
+  <div class="section">
+    <h3>Среда и движение</h3>
+    <div class="control"><label>Сопротивление среды</label><span class="value" id="dragVal"></span><input id="drag" type="range" min="0" max="100" value="8"></div>
+    <div class="control"><label>Упругость столкновения</label><span class="value" id="bounceVal"></span><input id="bounce" type="range" min="0" max="100" value="88"></div>
+    <div class="control"><label>Скорость времени</label><span class="value" id="timeVal"></span><input id="timeScale" type="range" min="1" max="200" value="60"></div>
+    <div class="control"><label>Размер частиц</label><span class="value" id="radiusVal"></span><input id="radius" type="range" min="1" max="10" step=".5" value="3"></div>
+    <div class="control"><label>Разброс начальных скоростей</label><span class="value" id="velocityVal"></span><input id="velocity" type="range" min="0" max="160" value="55"></div>
+    <label class="check"><input id="walls" type="checkbox" checked> Отражающие границы мира</label>
+    <label class="check"><input id="trails" type="checkbox"> Следы движения</label>
+    <label class="check"><input id="vectors" type="checkbox"> Векторы скорости</label>
+    <label class="check"><input id="labels" type="checkbox"> Показывать типы частиц</label>
+  </div>
+  <div class="section">
+    <h3>Свойства частиц</h3>
+    <div class="row"><label>Тип для добавления</label><select id="selectedType"><option value="0">A · голубой</option><option value="1">B · оранжевый</option><option value="2">C · зелёный</option><option value="3">D · фиолетовый</option></select></div>
+    <div class="grid2">
+      <div><label class="note">Масса</label><input id="mass" type="number" min=".1" max="20" step=".1" value="1" style="width:100%"></div>
+      <div><label class="note">Заряд</label><input id="charge" type="number" min="-5" max="5" step=".1" value="0" style="width:100%"></div>
+    </div>
+    <div class="type"><i class="dot" style="color:#63dff4;background:#63dff4"></i> A — тип A <span style="margin-left:auto">нейтральный</span></div>
+    <div class="type"><i class="dot" style="color:#ffb56b;background:#ffb56b"></i> B — тип B <span style="margin-left:auto">нейтральный</span></div>
+    <div class="type"><i class="dot" style="color:#8be0a8;background:#8be0a8"></i> C — тип C <span style="margin-left:auto">нейтральный</span></div>
+    <div class="type"><i class="dot" style="color:#c19aff;background:#c19aff"></i> D — тип D <span style="margin-left:auto">нейтральный</span></div>
+    <p class="note">Масса и заряд назначаются новым частицам. Уже созданные частицы сохраняют свои свойства.</p>
+  </div>
+  <div class="section">
+    <h3>Матрица коротких сил</h3>
+    <p class="note">Положительное значение — притяжение, отрицательное — отталкивание. Значения симметричны: A→B равно B→A.</p>
+    <div class="matrix" id="matrix"></div>
+    <button id="randomMatrix" style="width:100%;margin-top:9px">Случайная матрица</button>
+  </div>
+  <div class="section">
+    <h3>Эксперимент</h3>
+    <div class="grid2"><button id="clearBtn">Удалить все частицы</button><button id="add100Btn">Добавить 100</button></div>
+    <p class="note">Модель двумерная. Это самостоятельная игровая физическая модель: силы имеют настраиваемые коэффициенты и условные единицы, а не претендуют на точное воспроизведение всех законов реальной природы.</p>
+  </div>
+  <div class="footer">PHYSICA · версия 0.1 · независимая физическая модель</div>
+</aside>
+</main>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id), canvas=$("world"),ctx=canvas.getContext("2d");
+const colors=["#63dff4","#ffb56b","#8be0a8","#c19aff"], names=["A","B","C","D"];
+let W=1,H=1,dpr=1,particles=[],running=true,simTime=0,last=0,acc=0,fps=0,frameCounter=0;
+let camera={x:0,y:0,scale:1},dragging=false,panning=false,lastPointer=null,spawnClock=0;
+let G=0,K=0,forceRange=55,shortStrength=65,softness=.82,drag=.08,restitution=.88,timeScale=.6,baseRadius=3,initialVelocity=55,wall=true;
+let matrix=[[.45,-.2,.1,-.1],[-.2,.3,-.25,.1],[.1,-.25,.4,-.2],[-.1,.1,-.2,.35]];
+const rand=(a,b)=>a+Math.random()*(b-a),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function resize(){const r=$("stage").getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+new ResizeObserver(resize).observe($("stage"));
+function worldToScreen(x,y){return{x:W/2+(x-camera.x)*camera.scale,y:H/2+(y-camera.y)*camera.scale}}
+function screenToWorld(x,y){return{x:(x-W/2)/camera.scale+camera.x,y:(y-H/2)/camera.scale+camera.y}}
+function radius(p){return p.r}
+function addParticle(x,y,type=0,vx=null,vy=null){const mass=clamp(Number($("mass").value)||1,.1,20),charge=clamp(Number($("charge").value)||0,-5,5);particles.push({x,y,vx:vx??rand(-initialVelocity,initialVelocity),vy:vy??rand(-initialVelocity,initialVelocity),m:mass,q:charge,r:baseRadius*rand(.82,1.18),type,fx:0,fy:0})}
+function spawn(n,mode){particles=[];simTime=0;const cx=0,cy=0,spread=Math.min(W,H)*.29/camera.scale;
+for(let i=0;i<n;i++){let x,y;if(mode==="center"){const a=rand(0,Math.PI*2),rr=Math.sqrt(Math.random())*spread;x=cx+Math.cos(a)*rr;y=cy+Math.sin(a)*rr}else if(mode==="ring"){const a=i/n*Math.PI*2+rand(-.04,.04),rr=spread*rand(.75,1.1);x=cx+Math.cos(a)*rr;y=cy+Math.sin(a)*rr}else if(mode==="grid"){const cols=Math.ceil(Math.sqrt(n)),gap=baseRadius*5;x=(i%cols-cols/2)*gap;y=(Math.floor(i/cols)-cols/2)*gap}else{x=rand(-spread,spread);y=rand(-spread,spread)}
+const t=i%4;let vx=rand(-initialVelocity,initialVelocity),vy=rand(-initialVelocity,initialVelocity);
+if(mode==="ring"){const dx=x-cx,dy=y-cy,l=Math.hypot(dx,dy)||1;vx=-dy/l*initialVelocity*.65;vy=dx/l*initialVelocity*.65}
+addParticle(x,y,t,vx,vy)}
+camera.x=0;camera.y=0;camera.scale=1;draw()}
+function applyPreset(p){const set=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new Event("input"))};
+if(p==="gas"){set("gravity",0);set("electric",0);set("short",0);set("drag",2);set("bounce",98);set("velocity",90);set("count",180);set("spawnMode","random");matrix=matrix.map(row=>row.map(()=>0))}
+if(p==="gravity"){set("gravity",95);set("electric",0);set("short",0);set("drag",1);set("bounce",95);set("velocity",35);set("count",150);set("spawnMode","center");matrix=matrix.map(row=>row.map(()=>0))}
+if(p==="plasma"){set("gravity",8);set("electric",100);set("short",0);set("drag",1);set("bounce",65);set("velocity",70);set("count",180);set("spawnMode","center");$("charge").value=1}
+if(p==="liquid"){set("gravity",20);set("electric",0);set("short",85);set("drag",24);set("bounce",45);set("velocity",25);set("count",220);set("spawnMode","center");matrix=[[.8,.55,.45,.4],[.55,.8,.55,.35],[.45,.55,.8,.55],[.4,.35,.55,.8]]}
+if(p==="life"){set("gravity",0);set("electric",0);set("short",145);set("drag",12);set("bounce",75);set("velocity",30);set("count",260);set("spawnMode","center");matrix=[[.4,.8,-.7,.25],[-.4,.35,.85,-.65],[.7,-.6,.45,.8],[-.5,.65,-.3,.3]]}
+if(p==="orbit"){set("gravity",130);set("electric",0);set("short",0);set("drag",0);set("bounce",95);set("velocity",70);set("count",100);set("spawnMode","ring");matrix=matrix.map(row=>row.map(()=>0))}
+syncSettings();buildMatrix();spawn(Number($("count").value)||180,$("spawnMode").value)}
+function syncSettings(){G=+$("gravity").value/100;K=+$("electric").value/100;forceRange=+$("range").value;shortStrength=+$("short").value;softness=+$("soft").value/100;drag=+$("drag").value/1000;restitution=+$("bounce").value/100;timeScale=+$("timeScale").value/100;initialVelocity=+$("velocity").value;baseRadius=+$("radius").value;wall=$("walls").checked;
+const pairs=[["gravity","gravityVal",v=>(+v/100).toFixed(2)],["electric","electricVal",v=>(+v/100).toFixed(2)],["range","rangeVal",v=>v+" u"],["short","shortVal",v=>v],["soft","softVal",v=>(+v/100).toFixed(2)],["drag","dragVal",v=>(+v/1000).toFixed(3)],["bounce","bounceVal",v=>(+v/100).toFixed(2)],["timeScale","timeVal",v=>(+v/100).toFixed(2)+"×"],["radius","radiusVal",v=>v+" px"],["velocity","velocityVal",v=>v+" u"]];
+pairs.forEach(([id,out,fmt])=>$(out).textContent=fmt($(id).value))}
+function buildMatrix(){const el=$("matrix");el.innerHTML="";const labels=["A","B","C","D"];for(let r=0;r<4;r++)for(let c=0;c<4;c++){const inp=document.createElement("input");inp.type="number";inp.step=".05";inp.min="-2";inp.max="2";inp.value=matrix[r][c].toFixed(2);inp.title=labels[r]+" → "+labels[c];inp.addEventListener("change",()=>{const val=clamp(+inp.value||0,-2,2);matrix[r][c]=matrix[c][r]=val;buildMatrix()});el.appendChild(inp)}}
+function computeForces(dt){const n=particles.length,soft=4;for(let i=0;i<n;i++){const p=particles[i];p.fx=0;p.fy=0}
+for(let i=0;i<n;i++){const a=particles[i];for(let j=i+1;j<n;j++){const b=particles[j],dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy+soft*soft,dist=Math.sqrt(d2)||1,inv=1/dist,nx=dx*inv,ny=dy*inv;
+let f=G*a.m*b.m/d2 + K*a.q*b.q/d2;
+if(dist<forceRange){const z=dist/forceRange,profile=Math.exp(-z*3);f+=matrix[a.type][b.type]*shortStrength*.035*profile}
+f=clamp(f,-250,250);const fx=f*nx,fy=f*ny;a.fx+=fx;a.fy+=fy;b.fx-=fx;b.fy-=fy;
+const minDist=a.r+b.r,actual=Math.sqrt(dx*dx+dy*dy)||.0001;if(actual<minDist){const overlap=minDist-actual,invMass=1/(a.m+b.m),push=overlap*.5*softness;a.x-=nx*push*b.m*2*invMass;a.y-=ny*push*b.m*2*invMass;b.x+=nx*push*a.m*2*invMass;b.y+=ny*push*a.m*2*invMass;const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rel<0){const impulse=-(1+restitution)*rel/(1/a.m+1/b.m);a.vx-=impulse*nx/a.m;a.vy-=impulse*ny/a.m;b.vx+=impulse*nx/b.m;b.vy+=impulse*ny/b.m}}}}
+for(const p of particles){p.vx+=(p.fx/p.m)*dt;p.vy+=(p.fy/p.m)*dt;const damp=Math.exp(-drag*dt*60);p.vx*=damp;p.vy*=damp;p.x+=p.vx*dt;p.y+=p.vy*dt;if(wall){const bx=(W/2-12)/camera.scale,by=(H/2-12)/camera.scale;if(p.x< -bx+p.r){p.x=-bx+p.r;p.vx=Math.abs(p.vx)*restitution}if(p.x>bx-p.r){p.x=bx-p.r;p.vx=-Math.abs(p.vx)*restitution}if(p.y< -by+p.r){p.y=-by+p.r;p.vy=Math.abs(p.vy)*restitution}if(p.y>by-p.r){p.y=by-p.r;p.vy=-Math.abs(p.vy)*restitution}}}
+}
+function step(dt){const maxStep=1/120,steps=Math.max(1,Math.ceil(dt/maxStep)),h=dt/steps;for(let s=0;s<steps;s++)computeForces(h);simTime+=dt}
+function energy(){let e=0;for(const p of particles)e+=.5*p.m*(p.vx*p.vx+p.vy*p.vy);return e}
+function draw(){if(!ctx||!W||!H)return;ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);if($("trails").checked){ctx.fillStyle="rgba(8,13,24,.22)";ctx.fillRect(0,0,W,H)}else{ctx.clearRect(0,0,W,H);ctx.fillStyle="#080d18";ctx.fillRect(0,0,W,H)}
+const grid=40*camera.scale;if(grid>12){ctx.strokeStyle="rgba(91,124,159,.09)";ctx.lineWidth=1;const ox=((W/2-camera.x*camera.scale)%grid+grid)%grid,oy=((H/2-camera.y*camera.scale)%grid+grid)%grid;ctx.beginPath();for(let x=ox;x<W;x+=grid){ctx.moveTo(x,0);ctx.lineTo(x,H)}for(let y=oy;y<H;y+=grid){ctx.moveTo(0,y);ctx.lineTo(W,y)}ctx.stroke()}
+if(wall){ctx.strokeStyle="#314b65";ctx.lineWidth=1;ctx.strokeRect(12,12,W-24,H-24)}
+for(const p of particles){const s=worldToScreen(p.x,p.y),r=Math.max(.7,p.r*camera.scale);if(s.x<-30||s.x>W+30||s.y<-30||s.y>H+30)continue;ctx.globalAlpha=.18;ctx.fillStyle=colors[p.type];ctx.beginPath();ctx.arc(s.x,s.y,r*3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle=colors[p.type];ctx.beginPath();ctx.arc(s.x,s.y,r,0,Math.PI*2);ctx.fill();if($("vectors").checked){ctx.strokeStyle=colors[p.type];ctx.globalAlpha=.7;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x+p.vx*.12*camera.scale,s.y+p.vy*.12*camera.scale);ctx.stroke();ctx.globalAlpha=1}if($("labels").checked&&r>3){ctx.fillStyle="#08101b";ctx.font="8px sans-serif";ctx.textAlign="center";ctx.fillText(names[p.type],s.x,s.y+3)}}
+ctx.restore();$("countHud").textContent=particles.length;$("timeHud").textContent=simTime.toFixed(2);$("energyHud").textContent=energy().toFixed(1);$("fpsHud").textContent=fps.toFixed(0)}
+function loop(now){if(!last)last=now;const real=Math.min(.04,(now-last)/1000);last=now;frameCounter++;if(now-spawnClock>500){fps=frameCounter*2;frameCounter=0;spawnClock=now}
+if(running){acc+=real*timeScale;const dt=1/120;let steps=0;while(acc>=dt&&steps<8){step(dt);acc-=dt;steps++}}draw();requestAnimationFrame(loop)}
+$("pauseBtn").onclick=()=>{running=!running;$("pauseBtn").textContent=running?"Ⅱ Пауза":"▶ Продолжить"};
+$("stepBtn").onclick=()=>{if(!running){step(1/60);draw()}};
+$("resetBtn").onclick=()=>spawn(Number($("count").value)||180,$("spawnMode").value);
+$("seedBtn").onclick=()=>spawn(clamp(+$("count").value||180,10,700),$("spawnMode").value);
+$("clearBtn").onclick=()=>{particles=[];draw()};
+$("add100Btn").onclick=()=>{for(let i=0;i<100;i++)addParticle(rand(-W*.2,W*.2),rand(-H*.2,H*.2),i%4);draw()};
+$("randomMatrix").onclick=()=>{for(let i=0;i<4;i++)for(let j=i;j<4;j++)matrix[i][j]=matrix[j][i]=rand(-1,1);buildMatrix()};
+document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>applyPreset(b.dataset.preset));
+["gravity","electric","range","short","soft","drag","bounce","timeScale","radius","velocity","walls"].forEach(id=>$(id).addEventListener("input",syncSettings));
+["trails","vectors","labels"].forEach(id=>$(id).addEventListener("change",draw));
+$("world").addEventListener("contextmenu",e=>e.preventDefault());
+canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);lastPointer={x:e.clientX,y:e.clientY};if(e.button===2||e.button===1){panning=true;return}dragging=true;const rect=canvas.getBoundingClientRect(),p=screenToWorld(e.clientX-rect.left,e.clientY-rect.top);addParticle(p.x,p.y,+$("selectedType").value);draw()});
+canvas.addEventListener("pointermove",e=>{if(!lastPointer)return;const dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;if(panning){camera.x-=dx/camera.scale;camera.y-=dy/camera.scale}else if(dragging&&Math.hypot(dx,dy)>7){const rect=canvas.getBoundingClientRect(),p=screenToWorld(e.clientX-rect.left,e.clientY-rect.top);addParticle(p.x,p.y,+$("selectedType").value)}lastPointer={x:e.clientX,y:e.clientY}});
+canvas.addEventListener("pointerup",()=>{dragging=false;panning=false;lastPointer=null});
+canvas.addEventListener("wheel",e=>{e.preventDefault();const rect=canvas.getBoundingClientRect(),sx=e.clientX-rect.left,sy=e.clientY-rect.top,before=screenToWorld(sx,sy);camera.scale=clamp(camera.scale*Math.exp(-e.deltaY*.001),.12,12);const after=screenToWorld(sx,sy);camera.x+=before.x-after.x;camera.y+=before.y-after.y},{passive:false});
+buildMatrix();syncSettings();resize();spawn(180,"random");requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
