@@ -124,16 +124,18 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
                     if (abs(r.y) >= half_height) { r.y -= sign(r.y) * options.simHeight; }
                 }
 
-                let distSquared = dot(r, r);
-                if (distSquared < 1e-20) { continue; }
+                // Scale before squaring: direct dot(r, r) underflows for separations near 1e-35.
+                let distanceScale = max(abs(r.x), abs(r.y));
+                if (distanceScale == 0.0) { continue; }
+                let scaledOffset = r / distanceScale;
+                let dist = distanceScale * sqrt(dot(scaledOffset, scaledOffset));
 
                 let otherType = u32(other.particleType);
                 let interaction = get_interaction(myTypeOffset + otherType);
                 let maxR = interaction.z;
 
-                if (distSquared < maxR * maxR) {
-                    let invDist = inverseSqrt(distSquared);
-                    let dist = distSquared * invDist;
+                if (dist < maxR && maxR > 0.0) {
+                    let invDist = 1.0 / dist;
                     let minR = interaction.y;
                     var force : f32;
 
