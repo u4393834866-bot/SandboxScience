@@ -126,7 +126,7 @@ fn wrapCell(c:i32)->i32{return (c%i32(u.gridWidth)+i32(u.gridWidth))%i32(u.gridW
  if(u.walls==1u){let bx=u.worldX*.5-a.radius;let by=u.worldY*.5-a.radius;
   if(a.pos.x< -bx){a.pos.x= -bx;a.vel.x=abs(a.vel.x)*u.bounce;}if(a.pos.x>bx){a.pos.x=bx;a.vel.x= -abs(a.vel.x)*u.bounce;}
   if(a.pos.y< -by){a.pos.y= -by;a.vel.y=abs(a.vel.y)*u.bounce;}if(a.pos.y>by){a.pos.y=by;a.vel.y= -abs(a.vel.y)*u.bounce;}
- }else{a.pos=vec2f((a.pos.x+u.worldX*.5)%u.worldX,(a.pos.y+u.worldY*.5)%u.worldY)-vec2f(u.worldX*.5,u.worldY*.5);}
+ }else{a.pos=vec2f(a.pos.x-floor((a.pos.x+u.worldX*.5)/u.worldX)*u.worldX,a.pos.y-floor((a.pos.y+u.worldY*.5)/u.worldY)*u.worldY)-vec2f(u.worldX*.5,u.worldY*.5);}
  dst[i]=a;
 }
 `;
@@ -151,6 +151,7 @@ async function initGPU(){
  device=await adapter.requestDevice();device.lost.then(info=>setStatus("GPU отключился: "+info.message,true));
  context=canvas.getContext("webgpu");format=navigator.gpu.getPreferredCanvasFormat();
  const moduleClear=shader(clearWGSL),moduleFill=shader(fillWGSL),moduleForce=shader(forceWGSL),moduleRender=shader(renderWGSL);
+ for(const [name,module] of [["clear",moduleClear],["spatial hash",moduleFill],["forces",moduleForce],["render",moduleRender]]){const info=await module.getCompilationInfo();const errors=info.messages.filter(m=>m.type==="error");if(errors.length)throw new Error("Ошибка GPU-шейдера "+name+": "+errors.map(m=>m.message+" (строка "+m.lineNum+")").join("; "));}
  clearPipeline=device.createComputePipeline({layout:"auto",compute:{module:moduleClear,entryPoint:"main"}});
  fillPipeline=device.createComputePipeline({layout:"auto",compute:{module:moduleFill,entryPoint:"main"}});
  forcePipeline=device.createComputePipeline({layout:"auto",compute:{module:moduleForce,entryPoint:"main"}});
@@ -213,7 +214,7 @@ function updateSettings(){const s=params(),a=new ArrayBuffer(64),f=new Float32Ar
  for(const [id,out,fmt] of labels)$(out).textContent=fmt(+$ (id).value);
 }
 function resize(){const rect=$("stage").getBoundingClientRect();width=rect.width;height=rect.height;pixelRatio=Math.min(devicePixelRatio||1,2);canvas.width=Math.max(1,Math.round(width*pixelRatio));canvas.height=Math.max(1,Math.round(height*pixelRatio));if(context&&device){context.configure({device,format,alphaMode:"opaque"});updateRenderUniform();}}
-function updateRenderUniform(){if(!device||!renderBuffer)return;const a=new Float32Array([camera.x,camera.y,camera.zoom,canvas.width,canvas.height,0,0,0]);device.queue.writeBuffer(renderBuffer,0,a);}
+function updateRenderUniform(){if(!device||!renderBuffer)return;const a=new Float32Array([camera.x,camera.y,camera.zoom*pixelRatio,canvas.width,canvas.height,0,0,0]);device.queue.writeBuffer(renderBuffer,0,a);}
 function computeStep(dt){
  updateSettings();const a=new ArrayBuffer(64),f=new Float32Array(a),u=new Uint32Array(a),s=params();f[0]=dt;f[1]=s.gravity;f[2]=s.electric;f[3]=s.range;f[4]=s.short;f[5]=s.drag;f[6]=s.bounce;u[7]=s.walls?1:0;f[8]=WORLD;f[9]=WORLD;u[10]=count;u[11]=GRID;f[12]=s.soft*4;device.queue.writeBuffer(paramBuffer,0,a);
  const enc=device.createCommandEncoder(),clear=enc.beginComputePass();clear.setPipeline(clearPipeline);clear.setBindGroup(0,device.createBindGroup({layout:clearPipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:headsBuffer}}]}));clear.dispatchWorkgroups(Math.ceil(GRID*GRID/256));clear.end();
