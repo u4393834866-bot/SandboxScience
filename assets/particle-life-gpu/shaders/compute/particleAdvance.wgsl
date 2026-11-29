@@ -18,6 +18,7 @@ struct SimOptions {
     gridOffsetX: u32,
     gridOffsetY: u32,
     mirrorWrapCount: u32,
+    coordinateScale: f32,
 };
 struct Particle {
     x : f32,
@@ -47,8 +48,8 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
     particle.vx *= dt.friction;
     particle.vy *= dt.friction;
 
-    particle.x += particle.vx * dt.deltaTime;
-    particle.y += particle.vy * dt.deltaTime;
+    particle.x += particle.vx * dt.deltaTime * options.coordinateScale;
+    particle.y += particle.vy * dt.deltaTime * options.coordinateScale;
 
     if (options.isWallRepel == 1u) {
         let margin = options.particleSize;
