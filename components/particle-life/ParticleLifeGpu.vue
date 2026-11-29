@@ -147,7 +147,7 @@
                         <Collapse label="Graphics Settings" icon="i-tabler-photo-cog text-emerald-500">
                             <RangeInput input label="Particle Size"
                                         tooltip="Controls particle radius. Use the exact field for precise decimal or scientific-notation values."
-                                        :min="0" :max="6" :step="0.000001" v-model="particleLife.particleSize">
+                                        :min="0.02" :max="6" :step="0.000001" v-model="particleLife.particleSize">
                             </RangeInput>
                             <div class="mt-2 flex items-center gap-2">
                                 <label class="text-xs text-slate-300 shrink-0">Exact size</label>
@@ -362,6 +362,16 @@
             </template>
         </SidebarLeft>
         <canvas ref="canvasRef" id="canvasRef" @contextmenu.prevent w-full h-full cursor-crosshair></canvas>
+        <canvas ref="trajectoryCanvasRef" class="absolute inset-0 w-full h-full pointer-events-none" style="background: transparent;" aria-hidden="true"></canvas>
+        <div v-if="isTrajectoryModeActive" class="absolute top-3 left-1/2 -translate-x-1/2 z-20 rounded-xl border border-cyan-400/40 bg-slate-950/90 px-3 py-2 text-xs text-white shadow-xl pointer-events-none min-w-52">
+            <div class="font-semibold text-cyan-300">Trajectory forecast · 30 seconds</div>
+            <div v-if="trajectoryParticleIndex >= 0" class="mt-1">
+                Particle #{{ trajectoryParticleIndex + 1 }} · Type {{ trajectoryParticleType + 1 }}<br>
+                Speed: <span class="font-mono text-emerald-300">{{ trajectorySpeed.toFixed(2) }} units/s</span>
+            </div>
+            <div v-else class="mt-1 text-slate-300">Move the cursor over a particle</div>
+            <div class="mt-1 text-[10px] text-slate-400">Approximate forecast from current forces and nearby particle motion</div>
+        </div>
         <ClientOnly>
             <TrackerOverlay v-if="particleLife.isTrackerSelectionActive" @tracker-zone-selected="onTrackerZoneSelected"></TrackerOverlay>
         </ClientOnly>
@@ -383,6 +393,12 @@
         <div fixed z-10 bottom-2 flex justify-center items-end pointer-events-none class="left-1/2 transform -translate-x-1/2"> <!-- faded-hover-effect -->
             <button type="button" name="Toggle Fullscreen" aria-label="Toggle Fullscreen" btn p2 rounded-full mx-1 flex items-center backdrop-blur-sm bg="slate-800/80 hover:slate-700/80" :disabled="particleLife.isHudLocked" @click="toggleFullscreen">
                 <span :class="isFullscreen ? 'i-tabler-maximize-off' : 'i-tabler-maximize'"></span>
+            </button>
+            <button type="button" name="Trajectory" aria-label="Toggle trajectory forecast" title="Hover a particle to predict its next 30 seconds"
+                    btn p2 rounded-full mx-1 flex items-center backdrop-blur-sm
+                    :class="isTrajectoryModeActive ? 'bg-cyan-600/90 text-white' : 'bg-slate-800/80 hover:bg-slate-700/80'"
+                    :disabled="particleLife.isHudLocked" @click="toggleTrajectoryMode">
+                <span i-tabler-route text-lg></span>
             </button>
             <button type="button" name="Zoom Out" aria-label="Zoom Out" btn p2 rounded-full mx-1 flex items-center backdrop-blur-sm bg="slate-800/80 hover:slate-700/80" :disabled="particleLife.isHudLocked" @click="handleZoom(-1, true)">
                 <span i-tabler-zoom-out></span>
@@ -468,6 +484,18 @@ export default defineComponent({
         const fps = useFps()
         const executionTime = ref<number>(0)
         const canvasRef = ref<HTMLCanvasElement | null>(null)
+        const trajectoryCanvasRef = ref<HTMLCanvasElement | null>(null)
+        const isTrajectoryModeActive = ref<boolean>(false)
+        const trajectoryParticleIndex = ref<number>(-1)
+        const trajectoryParticleType = ref<number>(-1)
+        const trajectorySpeed = ref<number>(0)
+        const trajectoryPath = ref<Array<{ x: number; y: number; t: number }>>([])
+        let trajectorySnapshot = new Float32Array(0)
+        let trajectoryReadbackBuffer: GPUBuffer | undefined
+        let trajectoryReadbackPending = false
+        let lastTrajectoryReadback = 0
+        let lastTrajectoryCalculation = 0
+        let trajectoryPointerInside = false
         let ctx: GPUCanvasContext
         let DEVICE_PIXEL_RATIO: number = 1
         let animationFrameId: number | null = null
@@ -742,6 +770,7 @@ export default defineComponent({
             useEventListener(canvasRef.value, ['mousemove'], (e) => {
                 pointerX = (e.x - canvasRef.value!.getBoundingClientRect().left) * DEVICE_PIXEL_RATIO
                 pointerY = (e.y - canvasRef.value!.getBoundingClientRect().top) * DEVICE_PIXEL_RATIO
+                trajectoryPointerInside = true
 
                 if (e.buttons > 0) { // if mouse is pressed
                     if (particleLife.isLockedPointer) return // Prevent canvas dragging if the pointer is locked
@@ -769,11 +798,15 @@ export default defineComponent({
                 isBrushDrawing = false
                 isApplyingBrushForce = false
             })
+            useEventListener(canvasRef.value, 'mouseenter', () => { trajectoryPointerInside = true })
             useEventListener(canvasRef.value, 'mouseleave', () => {
                 isDragging = false
                 isBrushErasing = false
                 isBrushDrawing = false
                 isApplyingBrushForce = false
+                trajectoryPointerInside = false
+                trajectoryParticleIndex.value = -1
+                trajectoryPath.value = []
             })
             useEventListener(canvasRef.value, 'wheel', (e) => {
                 if (e.deltaY < 0) handleZoom(1) // Zoom in
@@ -844,11 +877,28 @@ export default defineComponent({
             CANVAS_HEIGHT = canvasRef.value!.height = Math.round(canvasRef.value!.clientHeight * DEVICE_PIXEL_RATIO)
             updateCameraScaleFactors()
             updateHdrTexture()
+            resizeTrajectoryCanvas()
             cameraChanged = true
         }
         function updateCameraScaleFactors() {
             cameraScaleY = zoomFactor * 2.0 / CANVAS_HEIGHT
             cameraScaleX = cameraScaleY / (CANVAS_WIDTH / CANVAS_HEIGHT)
+        }
+        const resizeTrajectoryCanvas = () => {
+            const overlay = trajectoryCanvasRef.value
+            if (!overlay || !CANVAS_WIDTH || !CANVAS_HEIGHT) return
+            if (overlay.width !== CANVAS_WIDTH) overlay.width = CANVAS_WIDTH
+            if (overlay.height !== CANVAS_HEIGHT) overlay.height = CANVAS_HEIGHT
+        }
+        const toggleTrajectoryMode = () => {
+            isTrajectoryModeActive.value = !isTrajectoryModeActive.value
+            trajectoryParticleIndex.value = -1
+            trajectoryParticleType.value = -1
+            trajectoryPath.value = []
+            trajectorySpeed.value = 0
+            lastTrajectoryReadback = 0
+            lastTrajectoryCalculation = 0
+            if (!isTrajectoryModeActive.value) drawTrajectoryOverlay()
         }
         function setSimSizeBasedOnScreen() {
             particleLife.simWidth = SIM_WIDTH = baseSimWidth = CANVAS_WIDTH
@@ -1359,8 +1409,12 @@ export default defineComponent({
                 if (isDebugBinsActive && useSpatialHash) renderDebugBins(encoder)
                 if (isBrushActive && showBrushCircle) renderBrushCircle(encoder)
                 if (isTrackerActive && isTrackerIndicatorVisible) renderTrackerIndicator(encoder)
+                scheduleTrajectoryReadback(encoder)
                 device.queue.submit([encoder.finish()])
+                consumeTrajectoryReadback()
             }
+            updateTrajectoryForecast()
+            drawTrajectoryOverlay()
             // device.queue.onSubmittedWorkDone().then(() => executionTime.value = performance.now() - startExecutionTime) // Approximate execution time of the GPU commands
             lastFramePointerX = pointerX
             lastFramePointerY = pointerY
@@ -1413,10 +1467,222 @@ export default defineComponent({
             if (isDebugBinsActive && useSpatialHash) renderDebugBins(encoder)
             if (isBrushActive && showBrushCircle) renderBrushCircle(encoder)
             if (isTrackerActive && isTrackerIndicatorVisible) renderTrackerIndicator(encoder)
-
+            scheduleTrajectoryReadback(encoder)
             device.queue.submit([encoder.finish()])
+            consumeTrajectoryReadback()
         }
         // -------------------------------------------------------------------------------------------------------------
+        const scheduleTrajectoryReadback = (encoder: GPUCommandEncoder) => {
+            if (!isTrajectoryModeActive.value || trajectoryReadbackPending) return
+            const now = performance.now()
+            if (now - lastTrajectoryReadback < 180) return
+            const requiredSize = NUM_PARTICLES * 20
+            if (!trajectoryReadbackBuffer || trajectoryReadbackBuffer.size !== requiredSize) {
+                trajectoryReadbackBuffer?.destroy()
+                trajectoryReadbackBuffer = device.createBuffer({
+                    size: requiredSize,
+                    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+                })
+            }
+            encoder.copyBufferToBuffer(particleBuffer!, 0, trajectoryReadbackBuffer, 0, requiredSize)
+            trajectoryReadbackPending = true
+            lastTrajectoryReadback = now
+        }
+        const consumeTrajectoryReadback = () => {
+            if (!trajectoryReadbackPending || !trajectoryReadbackBuffer) return
+            const readback = trajectoryReadbackBuffer
+            readback.mapAsync(GPUMapMode.READ).then(() => {
+                if (readback === trajectoryReadbackBuffer) {
+                    trajectorySnapshot = new Float32Array(readback.getMappedRange().slice(0))
+                }
+                readback.unmap()
+            }).catch(() => {
+                // The buffer may have been resized while an asynchronous readback was pending.
+            }).finally(() => {
+                if (readback === trajectoryReadbackBuffer) trajectoryReadbackPending = false
+            })
+        }
+        const updateTrajectoryForecast = () => {
+            if (!isTrajectoryModeActive.value || !trajectoryPointerInside || trajectorySnapshot.length < 5) {
+                if (!trajectoryPointerInside && trajectoryParticleIndex.value !== -1) {
+                    trajectoryParticleIndex.value = -1
+                    trajectoryPath.value = []
+                }
+                return
+            }
+            const now = performance.now()
+            if (now - lastTrajectoryCalculation < 220) return
+            lastTrajectoryCalculation = now
+            const worldX = cameraCenter.x + (pointerX - CANVAS_WIDTH * 0.5) / Math.max(zoomFactor, 1e-30)
+            const worldY = cameraCenter.y + (pointerY - CANVAS_HEIGHT * 0.5) / Math.max(zoomFactor, 1e-30)
+            const count = Math.min(NUM_PARTICLES, Math.floor(trajectorySnapshot.length / 5))
+            let selected = -1
+            let selectedDistance = Infinity
+            for (let i = 0; i < count; i++) {
+                const offset = i * 5
+                let dx = trajectorySnapshot[offset] - worldX
+                let dy = trajectorySnapshot[offset + 1] - worldY
+                if (isWallWrap) {
+                    if (Math.abs(dx) > SIM_WIDTH_HALF) dx -= Math.sign(dx) * SIM_WIDTH
+                    if (Math.abs(dy) > SIM_HEIGHT_HALF) dy -= Math.sign(dy) * SIM_HEIGHT
+                }
+                const distance = dx * dx + dy * dy
+                if (distance < selectedDistance) {
+                    selectedDistance = distance
+                    selected = i
+                }
+            }
+            const hoverRadius = Math.max(10 * DEVICE_PIXEL_RATIO / Math.max(zoomFactor, 1e-30), PARTICLE_SIZE * 3)
+            if (selected < 0 || selectedDistance > hoverRadius * hoverRadius) {
+                trajectoryParticleIndex.value = -1
+                trajectoryPath.value = []
+                return
+            }
+            const offset = selected * 5
+            const x0 = trajectorySnapshot[offset]
+            const y0 = trajectorySnapshot[offset + 1]
+            const vx0 = trajectorySnapshot[offset + 2]
+            const vy0 = trajectorySnapshot[offset + 3]
+            const type = Math.max(0, Math.min(NUM_TYPES - 1, Math.floor(trajectorySnapshot[offset + 4])))
+            trajectoryParticleIndex.value = selected
+            trajectoryParticleType.value = type
+            trajectorySpeed.value = Math.hypot(vx0, vy0)
+            trajectoryPath.value = predictParticleTrajectory(x0, y0, vx0, vy0, type, selected)
+        }
+        const predictParticleTrajectory = (x0: number, y0: number, vx0: number, vy0: number, type: number, selectedIndex: number) => {
+            const rowMax = maxRadiusMatrix[type] || []
+            const searchRadius = Math.max(1, ...rowMax) * 3
+            const searchRadiusSq = searchRadius * searchRadius
+            const neighbors: Array<{ x: number; y: number; vx: number; vy: number; rule: number; minR: number; maxR: number; d2: number }> = []
+            const particleCount = Math.min(NUM_PARTICLES, Math.floor(trajectorySnapshot.length / 5))
+            for (let i = 0; i < particleCount; i++) {
+                if (i === selectedIndex) continue
+                const offset = i * 5
+                const otherType = Math.max(0, Math.min(NUM_TYPES - 1, Math.floor(trajectorySnapshot[offset + 4])))
+                const maxR = maxRadiusMatrix[type]?.[otherType] ?? 0
+                if (maxR <= 0) continue
+                let dx = trajectorySnapshot[offset] - x0
+                let dy = trajectorySnapshot[offset + 1] - y0
+                if (isWallWrap) {
+                    if (Math.abs(dx) > SIM_WIDTH_HALF) dx -= Math.sign(dx) * SIM_WIDTH
+                    if (Math.abs(dy) > SIM_HEIGHT_HALF) dy -= Math.sign(dy) * SIM_HEIGHT
+                }
+                const d2 = dx * dx + dy * dy
+                if (d2 > searchRadiusSq) continue
+                neighbors.push({
+                    x: trajectorySnapshot[offset], y: trajectorySnapshot[offset + 1],
+                    vx: trajectorySnapshot[offset + 2], vy: trajectorySnapshot[offset + 3],
+                    rule: rulesMatrix[type]?.[otherType] ?? 0,
+                    minR: minRadiusMatrix[type]?.[otherType] ?? 0,
+                    maxR, d2,
+                })
+            }
+            neighbors.sort((a, b) => a.d2 - b.d2)
+            if (neighbors.length > 320) neighbors.length = 320
+            const dt = 1 / 30
+            const steps = 900
+            const frictionStep = Math.pow(Math.max(0, 1 - frictionFactor), dt * 60)
+            const forceScale = forceFactor * dt * 60
+            const neighborDecayDenominator = Math.max(1e-9, 1 - frictionStep)
+            let x = x0, y = y0, vx = vx0, vy = vy0
+            const path: Array<{ x: number; y: number; t: number }> = []
+            for (let stepIndex = 0; stepIndex <= steps; stepIndex++) {
+                const t = stepIndex * dt
+                path.push({ x, y, t })
+                if (stepIndex === steps) break
+                let forceX = 0, forceY = 0
+                const neighborDisplacement = frictionStep >= 0.999999
+                    ? t
+                    : dt * frictionStep * (1 - Math.pow(frictionStep, stepIndex)) / neighborDecayDenominator
+                for (let n = 0; n < neighbors.length; n++) {
+                    const other = neighbors[n]
+                    let dx = other.x + other.vx * neighborDisplacement - x
+                    let dy = other.y + other.vy * neighborDisplacement - y
+                    if (isWallWrap) {
+                        if (Math.abs(dx) > SIM_WIDTH_HALF) dx -= Math.sign(dx) * SIM_WIDTH
+                        if (Math.abs(dy) > SIM_HEIGHT_HALF) dy -= Math.sign(dy) * SIM_HEIGHT
+                    }
+                    const distSq = dx * dx + dy * dy
+                    if (distSq <= 1e-12 || distSq >= other.maxR * other.maxR) continue
+                    const dist = Math.sqrt(distSq)
+                    let force: number
+                    if (dist < other.minR) {
+                        force = (dist / Math.max(other.minR, 1e-9) - 1) * repel
+                    } else {
+                        const mid = (other.minR + other.maxR) * 0.5
+                        if (mid <= other.minR) continue
+                        const slope = other.rule / (mid - other.minR)
+                        force = -slope * Math.abs(dist - mid) + other.rule
+                    }
+                    const scaled = force / dist
+                    forceX += dx * scaled
+                    forceY += dy * scaled
+                }
+                vx += forceX * forceScale
+                vy += forceY * forceScale
+                vx *= frictionStep
+                vy *= frictionStep
+                x += vx * dt
+                y += vy * dt
+                if (isWallWrap) {
+                    x = ((x % SIM_WIDTH) + SIM_WIDTH) % SIM_WIDTH
+                    y = ((y % SIM_HEIGHT) + SIM_HEIGHT) % SIM_HEIGHT
+                } else if (isWallRepel) {
+                    const margin = PARTICLE_SIZE
+                    if (x < margin || x > SIM_WIDTH - margin) { vx *= -1; x = Math.max(margin, Math.min(SIM_WIDTH - margin, x)) }
+                    if (y < margin || y > SIM_HEIGHT - margin) { vy *= -1; y = Math.max(margin, Math.min(SIM_HEIGHT - margin, y)) }
+                }
+                if (!Number.isFinite(x + y + vx + vy) || Math.abs(x) > 1e9 || Math.abs(y) > 1e9) break
+            }
+            return path
+        }
+        const drawTrajectoryOverlay = () => {
+            const overlay = trajectoryCanvasRef.value
+            if (!overlay) return
+            const context = overlay.getContext('2d')
+            if (!context) return
+            resizeTrajectoryCanvas()
+            context.clearRect(0, 0, overlay.width, overlay.height)
+            const path = trajectoryPath.value
+            if (!isTrajectoryModeActive.value || path.length < 2) return
+            const toScreen = (point: { x: number; y: number }) => ({
+                x: (point.x - cameraCenter.x) * cameraScaleX * CANVAS_WIDTH * 0.5 + CANVAS_WIDTH * 0.5,
+                y: (point.y - cameraCenter.y) * -cameraScaleY * CANVAS_HEIGHT * 0.5 + CANVAS_HEIGHT * 0.5,
+            })
+            context.save()
+            context.lineWidth = Math.max(1.5, 2 * DEVICE_PIXEL_RATIO)
+            context.strokeStyle = '#53e5ff'
+            context.shadowColor = '#35d9ff'
+            context.shadowBlur = 8 * DEVICE_PIXEL_RATIO
+            context.beginPath()
+            const first = toScreen(path[0])
+            context.moveTo(first.x, first.y)
+            for (let i = 1; i < path.length; i++) {
+                const point = toScreen(path[i])
+                context.lineTo(point.x, point.y)
+            }
+            context.stroke()
+            context.shadowBlur = 0
+            context.fillStyle = '#f8fbff'
+            context.beginPath()
+            context.arc(first.x, first.y, 4 * DEVICE_PIXEL_RATIO, 0, Math.PI * 2)
+            context.fill()
+            for (let seconds = 5; seconds <= 30; seconds += 5) {
+                const point = path[Math.min(path.length - 1, seconds * 30)]
+                if (!point) continue
+                const screen = toScreen(point)
+                context.beginPath()
+                context.arc(screen.x, screen.y, 3 * DEVICE_PIXEL_RATIO, 0, Math.PI * 2)
+                context.fillStyle = '#a5f3fc'
+                context.fill()
+            }
+            const last = toScreen(path[path.length - 1])
+            context.fillStyle = '#fbbf24'
+            context.beginPath()
+            context.arc(last.x, last.y, 4 * DEVICE_PIXEL_RATIO, 0, Math.PI * 2)
+            context.fill()
+            context.restore()
+        }
         const computeBruteForce = (encoder: GPUCommandEncoder) => {
             const computePass = encoder.beginComputePass()
             computePass.setPipeline(bruteForceComputePipeline)
@@ -1748,6 +2014,10 @@ export default defineComponent({
         }
         const updateParticleBuffers = (hasInitialParticles: boolean = false) => {
             if (particleBuffer) particleBuffer?.destroy(); particleBuffer = undefined;
+            if (trajectoryReadbackBuffer) trajectoryReadbackBuffer.destroy()
+            trajectoryReadbackBuffer = undefined
+            trajectorySnapshot = new Float32Array(0)
+            trajectoryReadbackPending = false;
             if (particleTempBuffer) particleTempBuffer?.destroy(); particleTempBuffer = undefined;
 
             particleBuffer = device.createBuffer({
@@ -1762,6 +2032,10 @@ export default defineComponent({
             particleTempBuffer = device.createBuffer({
                 size: particleBuffer.size,
                 usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+            })
+            trajectoryReadbackBuffer = device.createBuffer({
+                size: particleBuffer.size,
+                usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
             })
         }
         const updateEraseCompactBuffers = () => {
@@ -3626,6 +3900,7 @@ export default defineComponent({
             particleNextIndicesBuffer?.destroy(); particleNextIndicesBuffer = undefined;
             particleBuffer?.destroy(); particleBuffer = undefined;
             particleTempBuffer?.destroy(); particleTempBuffer = undefined;
+            trajectoryReadbackBuffer?.destroy(); trajectoryReadbackBuffer = undefined;
             binOffsetBuffer?.destroy(); binOffsetBuffer = undefined;
             binOffsetTempBuffer?.destroy(); binOffsetTempBuffer = undefined;
             binPrefixSumStepSizeBuffer?.destroy(); binPrefixSumStepSizeBuffer = undefined;
@@ -3752,7 +4027,8 @@ export default defineComponent({
         }
 
             return {
-                particleLife, canvasRef, fps, executionTime, displayedDeltaTime, showLiveDeltaTime, colorRgbStrings,
+                particleLife, canvasRef, trajectoryCanvasRef, isTrajectoryModeActive, trajectoryParticleIndex, trajectoryParticleType, trajectorySpeed, toggleTrajectoryMode,
+                fps, executionTime, displayedDeltaTime, showLiveDeltaTime, colorRgbStrings,
                 handleZoom, particleSizeText, onParticleSizeInput, onParticleSizeChange, onParticleSizeBlur,
                 zoomFactorText, isEditingZoom, onZoomInput, onZoomChange, onZoomBlur, setExactZoom, toggleFullscreen, isFullscreen, smoothCenterView, regenerateLife, step, randomizeRadius, randomizeRulesAndRadius,
                 updateSimWidth, updateSimHeight, updateNumParticles, setNewNumParticles, setNewNumTypes,

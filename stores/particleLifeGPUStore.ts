@@ -19,7 +19,7 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
     const linkProportions = ref<boolean>(false) // Constraint x y sim proportions
 
     const numParticles = ref<number>(64000) // Number of particles
-    const particleSize = ref<number>(2.0) // Size of the particles at zoomFactor = 1
+    const particleSize = ref<number>(0.65) // Compact particle radius at zoomFactor = 1
     const numColors = ref<number>(7) // Number of colors to be used
 
     const zoomSmoothing = ref<number>(0.15) // Smoothing factor for zooming (0 to 1, where 1 is no smoothing)
@@ -87,7 +87,7 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
     const glowSize = ref<number>(10.0) // Size of the glow effect
     const glowIntensity = ref<number>(0.066) // Intensity of the glow effect
     const glowSteepness = ref<number>(3.0) // Steepness of the glow effect
-    const particleOpacity = ref<number>(0.85) // Opacity of the particles
+    const particleOpacity = ref<number>(1.0) // Keep small particles clearly visible
 
     const selectedSpawnPositionOption = ref<number>(0) // Default to 'random'
     const selectedRulesOption = ref<number>(0) // Default to 'random'
