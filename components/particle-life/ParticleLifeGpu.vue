@@ -46,9 +46,6 @@
                                             @updateColor="updateSingleColor">
                             </MatrixSettings>
                         </Collapse>
-                        <Collapse label="Magnetic & Electric Settings" icon="i-tabler-magnet text-cyan-400">
-                            <MagneticSettings :store="particleLife" @update="updateMagneticSettings" />
-                        </Collapse>
                         <Collapse label="Randomizer Settings" icon="i-game-icons-perspective-dice-six-faces-random text-teal-500"
                                   tooltip="Adjust the parameters for randomizing particle attributes. <br> Configure the ranges for minimum and maximum interaction radii.">
                             <RadiusVisualizer v-model:min-radius-range="particleLife.minRadiusRange"
@@ -115,10 +112,6 @@
                                         tooltip="Scales the interaction forces between particles. <br> Higher values make forces stronger and particles move faster."
                                         :min="0.01" :max="2" :step="0.01" v-model="particleLife.forceFactor" mt-2>
                             </RangeInput>
-                            <div class="mt-3 flex items-center justify-between rounded-lg bg-slate-900/50 px-2 py-2">
-                                <div class="text-xs text-slate-300">Show magnetic fields</div>
-                                <ToggleSwitch label="Visible" v-model="particleLife.showMagneticFields" />
-                            </div>
                             <RangeInput input label="Friction"
                                         tooltip="Controls how much friction slows particles down. <br> Higher values reduce speed and help stabilize the system."
                                         :min="0" :max="1" :step="0.01" v-model="particleLife.frictionFactor" mt-2>
@@ -412,7 +405,6 @@
 import { defineComponent, onMounted, ref } from 'vue';
 import WrapModeSelection from "~/components/particle-life/WrapModeSelection.vue";
 import MatrixSettings from "~/components/particle-life/MatrixSettings.vue";
-import MagneticSettings from "~/components/particle-life/MagneticSettings.vue";
 import BrushSettings from "~/components/particle-life/BrushSettings.vue";
 import SaveModal from "~/components/particle-life/SaveModal.vue";
 import PresetPanel from "~/components/particle-life/PresetPanel.vue";
@@ -432,7 +424,6 @@ import binPrefixSumShaderCode from 'assets/particle-life-gpu/shaders/compute/bin
 import particleSortShaderCode from 'assets/particle-life-gpu/shaders/compute/particleSort.wgsl?raw';
 import bruteForceShaderCode from 'assets/particle-life-gpu/shaders/compute/compute_bruteForce.wgsl?raw';
 import particleComputeForcesShaderCode from 'assets/particle-life-gpu/shaders/compute/particleComputeForces.wgsl?raw';
-import magneticFieldsShaderCode from 'assets/particle-life-gpu/shaders/render/render_magnetic_fields.wgsl?raw';
 import particleAdvanceShaderCode from 'assets/particle-life-gpu/shaders/compute/particleAdvance.wgsl?raw';
 import particleAdvanceBrushShaderCode from 'assets/particle-life-gpu/shaders/compute/particleAdvance_brush.wgsl?raw';
 
@@ -456,7 +447,7 @@ import trackerCameraUpdateShaderCode from 'assets/particle-life-gpu/shaders/comp
 
 export default defineComponent({
     name: 'ParticleLifeGpu',
-    components: { PresetPanel, SaveModal, BrushSettings, MatrixSettings, MagneticSettings, WrapModeSelection, TrackerOverlay, TrackerToggle, CenterViewButton, RadiusVisualizer },
+    components: { PresetPanel, SaveModal, BrushSettings, MatrixSettings, WrapModeSelection, TrackerOverlay, TrackerToggle, CenterViewButton, RadiusVisualizer },
     emits: ['switch-renderer'],
     setup(props, { emit }) {
         // Define refs and variables
@@ -647,9 +638,6 @@ export default defineComponent({
         let composeInfinitePipeline: GPURenderPipeline
         let composeHdrPipeline: GPURenderPipeline
         let renderTrackerPipeline: GPURenderPipeline
-        let magneticFieldPipeline: GPURenderPipeline
-        let magneticFieldBindGroup: GPUBindGroup
-        let magneticFieldBindGroupLayout: GPUBindGroupLayout
 
         let renderPipelineAdditive: GPURenderPipeline
         let renderMirrorPipelineAdditive: GPURenderPipeline
@@ -700,7 +688,6 @@ export default defineComponent({
         let infiniteRenderOptionsBindGroupLayout: GPUBindGroupLayout
         let brushOptionsBindGroupLayout: GPUBindGroupLayout
         let trackerRenderBindGroupLayout: GPUBindGroupLayout
-        let isMagneticFieldsVisible: boolean = particleLife.showMagneticFields
 
         let particleErasePipeline: GPUComputePipeline;
         let particleCompactPipeline: GPUComputePipeline;
@@ -1301,7 +1288,6 @@ export default defineComponent({
             setRulesMatrix(generateRules(0, NUM_TYPES)) // Random rule
             setMinRadiusMatrix(makeRandomMinRadiusMatrix())
             setMaxRadiusMatrix(makeRandomMaxRadiusMatrix())
-            ensureMagneticSettings()
             // setRulesMatrix([[-0.2758, -0.9341, -0.7292, -0.2024, -0.4367, -0.4714, -0.8962],[0.3548, -0.4365, -0.5117, -0.3945, -0.7828, 0.7885, 0.4696],[-0.9114, -0.8742, -0.5724, 0.1277, 0.3471, 0.3468, -0.6377],[0.3619, 0.6267, -0.6251, -0.1823, -0.285, -0.7255, 0.4615],[-0.2717, 0.9975, -0.4783, -0.9001, -0.2176, -0.9916, -0.4428],[-0.133, -0.342, -0.5631, 0.1238, -0.2723, -0.7484, 0.8461],[0.571, -0.7669, 0.0851, 0.5078, 0.8143, -0.7627, 0.7893]])
             // setMinRadiusMatrix([[25, 39, 37, 31, 31, 40, 30],[33, 27, 37, 33, 40, 33, 40],[26, 31, 25, 30, 32, 34, 39],[33, 27, 33, 39, 34, 25, 38],[28, 32, 31, 30, 40, 37, 30],[39, 39, 38, 35, 25, 31, 40],[33, 36, 29, 35, 30, 25, 40]])
             // setMaxRadiusMatrix([[65, 72, 80, 66, 72, 67, 79],[69, 61, 75, 73, 69, 70, 73],[80, 69, 71, 74, 67, 62, 61],[73, 79, 70, 70, 70, 72, 79],[67, 65, 74, 76, 64, 77, 71],[61, 68, 72, 64, 69, 64, 79],[72, 68, 77, 74, 63, 70, 75]])
@@ -1609,23 +1595,6 @@ export default defineComponent({
                 renderPass.draw(4, NUM_PARTICLES)
                 renderPass.end()
             }
-            if (isMagneticFieldsVisible) renderMagneticFieldOverlay(encoder)
-        }
-        const renderMagneticFieldOverlay = (encoder: GPUCommandEncoder) => {
-            const renderPass = encoder.beginRenderPass({
-                colorAttachments: [{
-                    view: ctx.getCurrentTexture().createView(),
-                    loadOp: 'load',
-                    storeOp: 'store',
-                }],
-            })
-            renderPass.setPipeline(magneticFieldPipeline)
-            renderPass.setBindGroup(0, magneticFieldBindGroup)
-            renderPass.setBindGroup(1, simOptionsBindGroup)
-            renderPass.setBindGroup(2, cameraBindGroup)
-            // Sample one particle in eight to keep the optional field overlay responsive in large worlds.
-            renderPass.draw(4, Math.ceil(NUM_PARTICLES / 8))
-            renderPass.end()
         }
         // -------------------------------------------------------------------------------------------------------------
         const renderBrushCircle = (encoder: GPUCommandEncoder) => {
@@ -2002,30 +1971,8 @@ export default defineComponent({
             trackerCameraOffset = { x: 0, y: 0 }
             targetTrackerCameraOffset = { x: 0, y: 0 }
         }
-        const ensureMagneticSettings = () => {
-            const count = NUM_TYPES;
-            const resizeVector = (values: number[], fallback: number) =>
-                Array.from({ length: count }, (_, i) => Number.isFinite(values?.[i]) ? values[i] : fallback);
-            const resizeMatrix = (matrix: number[][], fallback: number) =>
-                Array.from({ length: count }, (_, i) =>
-                    Array.from({ length: count }, (_, j) =>
-                        Number.isFinite(matrix?.[i]?.[j]) ? matrix[i][j] : fallback));
-            particleLife.magneticStrength = resizeVector(particleLife.magneticStrength, 1);
-            particleLife.magneticRadius = resizeVector(particleLife.magneticRadius, 64);
-            particleLife.magneticShape = resizeVector(particleLife.magneticShape, 0);
-            particleLife.electricCharge = resizeVector(particleLife.electricCharge, 0);
-            particleLife.magneticInteractionMatrix = resizeMatrix(particleLife.magneticInteractionMatrix, 0);
-        };
-        const updateMagneticSettings = () => {
-            ensureMagneticSettings();
-            updateInteractionMatrixBuffer();
-            setCurrentMaxRadius(getCurrentMaxRadius());
-            setSimSize();
-            updateSimOptionsBuffer();
-        };
         const updateInteractionMatrixBuffer = () => {
-            ensureMagneticSettings();
-            const stride = 7; // rule, radii, magnetic force/radius/shape, electric charge product
+            const stride = 3; // Three float32 values per interaction: force, min radius, max radius
             const interactionData = new Float32Array(NUM_TYPES * NUM_TYPES * stride);
             for (let a = 0; a < NUM_TYPES; a++) {
                 for (let b = 0; b < NUM_TYPES; b++) {
@@ -2033,10 +1980,6 @@ export default defineComponent({
                     interactionData[index] = rulesMatrix[a][b];
                     interactionData[index + 1] = minRadiusMatrix[a][b];
                     interactionData[index + 2] = maxRadiusMatrix[a][b];
-                    interactionData[index + 3] = particleLife.magneticInteractionMatrix[a][b] * particleLife.magneticStrength[a];
-                    interactionData[index + 4] = particleLife.magneticRadius[a];
-                    interactionData[index + 5] = particleLife.magneticShape[a];
-                    interactionData[index + 6] = particleLife.electricCharge[a] * particleLife.electricCharge[b];
                 }
             }
 
@@ -2186,13 +2129,6 @@ export default defineComponent({
                     { binding: 1, resource: { buffer: interactionMatrixBuffer! } },
                 ],
             })
-            magneticFieldBindGroup = device.createBindGroup({
-                layout: magneticFieldBindGroupLayout,
-                entries: [
-                    { binding: 0, resource: { buffer: particleBuffer! } },
-                    { binding: 1, resource: { buffer: interactionMatrixBuffer! } },
-                ],
-            })
             particleBufferReadOnlyBindGroup = device.createBindGroup({
                 layout: particleBufferReadOnlyBindGroupLayout,
                 entries: [
@@ -2292,12 +2228,6 @@ export default defineComponent({
                 entries: [
                     { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleBuffer
                     { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // interactionMatrixBuffer
-                ],
-            })
-            magneticFieldBindGroupLayout = device.createBindGroupLayout({
-                entries: [
-                    { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-                    { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
                 ],
             })
             particleBufferReadOnlyBindGroupLayout = device.createBindGroupLayout({
@@ -2596,18 +2526,6 @@ export default defineComponent({
             alpha: { operation: 'add', srcFactor: 'one', dstFactor: 'one' },
         }
         const createRenderPipelines = () => {
-            const magneticFieldsShader = device.createShaderModule({ code: magneticFieldsShaderCode })
-            magneticFieldPipeline = device.createRenderPipeline({
-                layout: device.createPipelineLayout({
-                    bindGroupLayouts: [magneticFieldBindGroupLayout, simOptionsBindGroupLayout, cameraBindGroupLayout],
-                }),
-                vertex: { module: magneticFieldsShader, entryPoint: 'vertexMain' },
-                fragment: { module: magneticFieldsShader, entryPoint: 'fragmentMain', targets: [{
-                    format: navigator.gpu.getPreferredCanvasFormat(),
-                    blend: particleNormalBlending,
-                }] },
-                primitive: { topology: 'triangle-strip' },
-            })
             const renderShader = device.createShaderModule({ code: renderShaderCode })
             renderPipeline = device.createRenderPipeline({
                 layout: device.createPipelineLayout({
@@ -3193,7 +3111,6 @@ export default defineComponent({
                 setMaxRadiusMatrix(resizeMatrix(maxRadiusMatrix, oldNumTypes, newNumTypes, () => {
                     return Math.floor(Math.random() * (particleLife.maxRadiusRange[1] - particleLife.maxRadiusRange[0] + 1) + particleLife.maxRadiusRange[0])
                 }))
-                ensureMagneticSettings();
 
                 updateInteractionMatrixBuffer()
                 updateSimOptionsBuffer()
@@ -3479,7 +3396,6 @@ export default defineComponent({
         const getCurrentMaxRadius = () => {
             let maxRandom = 0
             for (let i = 0; i < NUM_TYPES; i++) {
-                if (particleLife.magneticRadius?.[i] > maxRandom) maxRandom = particleLife.magneticRadius[i]
                 for (let j = 0; j < NUM_TYPES; j++) {
                     if (maxRadiusMatrix[i][j] > maxRandom) maxRandom = maxRadiusMatrix[i][j]
                 }
@@ -3539,7 +3455,6 @@ export default defineComponent({
         watch(() => particleLife.isRunning, (value: boolean) => isRunning = value)
         watch(() => particleLife.useSpatialHash, (value: boolean) => useSpatialHash = value)
         watch(() => particleLife.isParticleGlow, (value: boolean) => isParticleGlow = value)
-        watch(() => particleLife.showMagneticFields, (value: boolean) => isMagneticFieldsVisible = value)
         watch(() => particleLife.isAdditiveBlending, (value: boolean) => isAdditiveBlending = value)
         watch(() => particleLife.isBrushActive, (value: boolean) => isBrushActive = value)
         watch(() => particleLife.brushType, (value: number) => brushType = value)
