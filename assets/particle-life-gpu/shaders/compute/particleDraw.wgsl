@@ -74,7 +74,9 @@ fn drawParticles(@builtin(global_invocation_id) global_id: vec3<u32>) {
         let simSize = vec2<f32>(simOptions.simWidth, simOptions.simHeight);
         brushPos = (fract(brushPos / simSize) * simSize);
     }
-    var seed = index + u32(brushX * 1000.0) + u32(brushY * 1000.0);
+    // Bitcast preserves a stable seed even when world coordinates are
+    // extremely large; float-to-u32 conversion can overflow at extreme zoom.
+    var seed = index ^ bitcast<u32>(brushX) ^ (bitcast<u32>(brushY) * 747796405u);
     let angle = randomFloat(&seed) * 2.0 * 3.1415926535;
     let radius = randomFloat(&seed) * brushOptions.brushRadius;
     let posX = brushPos.x + cos(angle) * radius;
