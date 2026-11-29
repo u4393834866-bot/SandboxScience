@@ -13,12 +13,6 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
     const rulesMatrix = ref<number[][]>([]) // Rules matrix for each color
     const minRadiusMatrix = ref<number[][]>([]) // Min radius matrix for each color
     const maxRadiusMatrix = ref<number[][]>([]) // Max radius matrix for each color
-    const magneticInteractionMatrix = ref<number[][]>([]) // Pair-specific magnetic interaction coefficients
-    const magneticStrength = ref<number[]>([]) // Magnetic field strength per particle type
-    const magneticRadius = ref<number[]>([]) // Magnetic field radius per particle type
-    const magneticShape = ref<number[]>([]) // 0 radial, 1 dipole, 2 vortex
-    const electricCharge = ref<number[]>([]) // Electric charge per particle type
-    const showMagneticFields = ref<boolean>(false) // Render magnetic field lines around particles
 
     const simWidth = ref<number>(0) // Grid width
     const simHeight = ref<number>(0) // Grid height
@@ -111,7 +105,6 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
         engineType, sidebarLeftOpen, isLockedPointer, isHudLocked,
         isRunning,
         rulesMatrix, minRadiusMatrix, maxRadiusMatrix, currentColors,
-        magneticInteractionMatrix, magneticStrength, magneticRadius, magneticShape, electricCharge, showMagneticFields,
         simWidth, simHeight, linkProportions,
         numParticles, particleSize, numColors, zoomSmoothing, panSmoothing,
         is3D, isParticleGlow, isAdditiveBlending, isWallRepel, isWallWrap, wallState, isMirrorWrap, isInfiniteMirrorWrap, mirrorWrapCount, screenMultiplierForGridSize,
