@@ -1550,6 +1550,7 @@ export default defineComponent({
             trajectorySpeed.value = Math.hypot(vx0, vy0)
             trajectoryPath.value = predictParticleTrajectory(x0, y0, vx0, vy0, type, selected)
         }
+        // Approximate 30-second test-particle forecast using a live GPU snapshot and current pairwise forces.
         const predictParticleTrajectory = (x0: number, y0: number, vx0: number, vy0: number, type: number, selectedIndex: number) => {
             const rowMax = maxRadiusMatrix[type] || []
             const searchRadius = Math.max(1, ...rowMax) * 3
