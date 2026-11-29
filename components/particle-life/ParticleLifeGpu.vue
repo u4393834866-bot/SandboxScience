@@ -3554,8 +3554,8 @@ export default defineComponent({
                         const d = dx * dx + dy * dy
                         if (d < nearestDistance) { nearestDistance = d; nearest = p }
                     }
-                    coordinateOriginX = particles[nearest]
-                    coordinateOriginY = particles[nearest + 1]
+                    coordinateOriginX += particles[nearest]
+                    coordinateOriginY += particles[nearest + 1]
                     for (let i = 0; i < NUM_PARTICLES; i++) {
                         const p = i * 5
                         particles[p] = (particles[p] - coordinateOriginX) * nextScale
