@@ -1492,8 +1492,9 @@ export default defineComponent({
             if (!trajectoryReadbackPending || !trajectoryReadbackBuffer) return
             const readback = trajectoryReadbackBuffer
             readback.mapAsync(GPUMapMode.READ).then(() => {
+                const mapped = readback.getMappedRange()
                 if (readback === trajectoryReadbackBuffer) {
-                    trajectorySnapshot = new Float32Array(readback.getMappedRange().slice(0))
+                    trajectorySnapshot = new Float32Array(mapped.slice(0))
                 }
                 readback.unmap()
             }).catch(() => {
