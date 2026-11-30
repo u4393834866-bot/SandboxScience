@@ -6,8 +6,39 @@
 
 /* Universe Manager progression layer */
 .economy{border:1px solid #34465d;background:linear-gradient(145deg,#152337,#101925);border-radius:9px;padding:10px;margin:8px 0 16px}.economy h3{margin:0 0 8px;font-size:11px;letter-spacing:.08em;color:#a9dff0}.currency{display:grid;grid-template-columns:1fr 1fr;gap:6px}.currency div{background:#0b1421;border:1px solid #26384d;border-radius:6px;padding:7px}.currency small{display:block;color:#8298b2;font-size:9px}.currency b{font-size:13px;color:#f0d28e}.progressline{height:6px;border-radius:9px;background:#29384a;overflow:hidden;margin:7px 0}.progressline i{display:block;height:100%;background:linear-gradient(90deg,#4aafc8,#8ce4b0);width:0%}.upgrade{width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;margin:4px 0;font-size:10px}.upgrade small{color:#9bb0c7}.economy .tier{color:#8ce4f2;font-size:10px;margin:4px 0}.landhud{position:absolute;inset:0;z-index:5;pointer-events:none;background:linear-gradient(180deg,#0b142044,transparent 35%,#060b16aa);display:flex;align-items:flex-start;justify-content:space-between;padding:16px}.landhud button{pointer-events:auto}.landpanel{position:absolute;z-index:6;left:50%;bottom:72px;transform:translateX(-50%);background:#101b2beF;border:1px solid #527187;border-radius:9px;padding:10px 14px;text-align:center;min-width:240px}.landpanel b{color:#9ce8cb}.landpanel small{display:block;color:#9fb2c8;margin-top:4px}
+
+/* BUILD 2.2 — interface refresh */
+:root{--bg:#070b12;--panel:#0f1723;--panel2:#172334;--line:#26384d;--muted:#91a3b9;--text:#edf4ff;--cyan:#8ce4f2;--gold:#f3cf88}
+body{background:radial-gradient(ellipse at 52% 38%,#101d30 0%,#070b12 68%);font-size:13px}
+.topbar{height:54px;padding:0 18px;background:rgba(9,15,24,.98);border-bottom:1px solid #2a4058}
+.brand{font-size:14px;letter-spacing:.12em}
+.resourcebar{top:54px;height:54px;background:rgba(13,23,36,.98);border-bottom:1px solid #30465e;justify-content:flex-start;padding:0 22px;gap:clamp(16px,3vw,46px)}
+.resource{min-width:120px}.resource span{font-size:9px}.resource b{font-size:15px}
+.layout{height:calc(100% - 108px);margin-top:54px;grid-template-columns:252px minmax(380px,1fr) 280px}
+.sidebar{background:rgba(13,21,33,.97);padding:15px 13px}
+.left{border-right:1px solid #2b3d52}.right{border-left:1px solid #2b3d52}
+.section{margin-bottom:19px}.sectitle{font-size:10px;color:#9bb0c8;margin:5px 0 10px;letter-spacing:.13em}
+.toolgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.tool{height:62px;border-radius:9px;background:linear-gradient(145deg,#1a293b,#121d2b);border-color:#30445c;padding:7px 9px}
+.tool:hover{background:#21374c;border-color:#68b9cb;transform:translateY(-1px)}
+.tool .ico{font-size:19px;line-height:22px}.tool .name{font-size:10px;line-height:1.2}
+.tool.active{background:#174052;border-color:#6dc7d8;box-shadow:0 0 0 1px #3b8da044 inset}
+.scene{background:radial-gradient(ellipse at center,#09182a 0%,#030710 72%);min-height:0}
+#view{position:absolute;inset:0}
+.hud{top:15px;left:15px;gap:8px}.huditem{padding:8px 11px;border-radius:8px;background:#0a1421df;border-color:#354b63;font-size:10px}
+.scenehint{bottom:17px;left:15px;padding:9px 12px;background:#0a1421df;border-color:#354b63}
+.bottomtools{bottom:17px;padding:7px;gap:6px;background:#0a1421ed;border-color:#3a5068;border-radius:11px}
+.bottomtools button{padding:8px 12px;font-size:11px;border-radius:7px}
+.panelhead strong{font-size:13px}.objectrow{padding:9px 7px;gap:10px}.objecticon{width:30px;height:30px}
+.objectname{font-size:11px}.objecttype{font-size:10px}
+button{border-radius:8px}button:focus-visible,input:focus-visible{outline:2px solid #78d6e7;outline-offset:2px}
+.economy{background:linear-gradient(145deg,#17283d,#101a29);border-color:#3a526d;padding:12px}
+.upgrade{padding:9px 8px;border-radius:7px;background:#172638}
+@media(max-width:1050px){.layout{grid-template-columns:220px minmax(300px,1fr) 245px}.resourcebar{gap:14px;padding:0 12px}.resource{min-width:95px}}
+@media(max-width:850px){.layout{margin-top:0;height:auto;grid-template-columns:1fr}.resourcebar{top:auto;height:auto;min-height:54px}.scene{height:65vh;min-height:460px}.left,.right{padding:14px}.toolgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.topbar{height:auto;min-height:54px;flex-wrap:wrap;padding:8px}.brand{width:100%}.topgroup.right{margin-left:0;flex-wrap:wrap}.resourcebar{justify-content:space-between;flex-wrap:wrap}.resource{min-width:42%}.toolgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.scene{min-height:400px}.bottomtools{left:10px;right:10px;transform:none;max-width:none}}
 </style></head><body>
-<header class="topbar"><div class="brand">✦ <em>UNIVERSE</em> MANAGER <span style="font-size:9px;color:#8ce4f2;letter-spacing:.04em;margin-left:6px">BUILD 2.1</span></div><div class="status">COSMIC SANDBOX <span style="color:#52647b">/</span> NEW UNIVERSE</div><div class="topgroup right"><button class="topbtn" id="undo">↶ Отменить</button><button class="topbtn" id="pause">Ⅱ Пауза</button><button class="topbtn" id="step">▶ Шаг</button><button class="topbtn" id="save">Сохранить</button><button class="topbtn" id="load">Загрузить</button><button class="topbtn" id="new">Новая</button></div></header>
+<header class="topbar"><div class="brand">✦ <em>UNIVERSE</em> MANAGER <span style="font-size:9px;color:#8ce4f2;letter-spacing:.04em;margin-left:6px">BUILD 2.2</span></div><div class="status">COSMIC SANDBOX <span style="color:#52647b">/</span> NEW UNIVERSE</div><div class="topgroup right"><button class="topbtn" id="undo">↶ Отменить</button><button class="topbtn" id="pause">Ⅱ Пауза</button><button class="topbtn" id="step">▶ Шаг</button><button class="topbtn" id="save">Сохранить</button><button class="topbtn" id="load">Загрузить</button><button class="topbtn" id="new">Новая</button></div></header>
 <div class="resourcebar" id="resourcebar">
 <div class="resource"><span>✦ КОСМИЧЕСКАЯ ПЫЛЬ</span><b id="hudDust">250</b><small id="hudDustRate">+0 / сек</small></div>
 <div class="resource"><span>⚡ ЭНЕРГИЯ</span><b id="hudEnergy">25</b><small id="hudEnergyRate">+0 / сек</small></div>
@@ -26,7 +57,6 @@
 <button class="tool" data-kind="comet"><span class="ico">☄</span><span class="name">Комета</span></button>
 <button class="tool" data-kind="asteroids"><span class="ico">⠿</span><span class="name">Пояс астероидов</span></button>
 <button class="tool" data-kind="nebula"><span class="ico">☁</span><span class="name">Туманность</span></button>
-</div></div>
 <button class="tool" data-kind="galaxy"><span class="ico">🌀</span><span class="name">Галактика</span></button>
 <button class="tool" data-kind="cluster"><span class="ico">✺</span><span class="name">Скопление</span></button>
 <button class="tool" data-kind="supercluster"><span class="ico">🌌</span><span class="name">Сверхскопление</span></button>
@@ -36,6 +66,7 @@
 <button class="tool" data-kind="researchLab"><span class="ico">⌘</span><span class="name">Научная станция</span></button>
 <button class="tool" data-kind="colony"><span class="ico">⌂</span><span class="name">Колония</span></button>
 <button class="tool" data-kind="biosphere"><span class="ico">♧</span><span class="name">Биосфера</span></button>
+</div></div>
 <div class="section"><div class="sectitle">Быстрое создание</div><button class="full" id="solar">☼ Создать солнечную систему</button><button class="full" id="earthlike">🌍 Добавить землеподобную планету</button></div>
 <div class="section"><div class="sectitle">Настройки симуляции</div>
 <div class="field"><label>Скорость времени <output id="speedOut">1.0×</output></label><input id="speed" type="range" min="0" max="8" step=".1" value="1"></div>
@@ -54,7 +85,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 const $=s=>document.querySelector(s),canvas=$('#view'),scene=new THREE.Scene();scene.background=new THREE.Color(0x030711);scene.fog=new THREE.FogExp2(0x030711,.00125);
-const camera=new THREE.PerspectiveCamera(48,1,.1,2500);camera.position.set(0,42,88);
+const camera=new THREE.PerspectiveCamera(48,1,.1,2500);camera.position.set(0,62,135);
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
 const controls=new OrbitControls(camera,canvas);controls.enableDamping=true;controls.dampingFactor=.065;controls.minDistance=3;controls.maxDistance=900;controls.target.set(0,0,0);
 scene.add(new THREE.AmbientLight(0x53637c,.6));scene.add(new THREE.HemisphereLight(0x9ab8db,0x171421,.52));
@@ -80,6 +111,7 @@ researchLab:{label:'Научная станция',icon:'⌘',color:0x7ed9e8,r:1
 colony:{label:'Космическая колония',icon:'⌂',color:0x8cda9e,r:2.2,mass:15,light:0},
 biosphere:{label:'Биосфера',icon:'♧',color:0x64c77b,r:2.4,mass:12,light:0}
 let objects=[],selected=null,nextId=0,paused=false,simAge=0,health=100,mode='select',lastTime=performance.now(),undoStack=[],effects=[];
+let developLife;
 const ray=new THREE.Raycaster(),pointer=new THREE.Vector2(),clock=new THREE.Clock();
 function log(s){let el=$('#log'),d=document.createElement('div');d.textContent='› '+s;el.prepend(d);while(el.children.length>8)el.lastChild.remove()}
 function toast(s){let el=$('#toast');el.textContent=s;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),1900)}
@@ -129,19 +161,19 @@ function solarSystem(){const s=create('star',{name:'Солнце',radius:5});con
 function snapshot(){return objects.map(o=>({kind:o.kind,name:o.name,parentId:o.parent?.id||null,distance:o.distance,radius:o.radius,mass:o.mass,angle:o.angle,speed:o.speed,life:o.life,lifeStage:o.lifeStage}))}
 function save(){localStorage.setItem('um-world-v2',JSON.stringify({objects:snapshot(),age:simAge,health,progression}));toast('Вселенная сохранена');log('Сохранение обновлено')}
 function load(){const raw=localStorage.getItem('um-world-v2');if(!raw){toast('Нет сохранённой вселенной');return}const data=JSON.parse(raw);[...objects].forEach(o=>removeObject(o));const map={};for(const v of data.objects){const o=create(v.kind,{...v,parent:null});map[o.id]=o}for(let i=0;i<data.objects.length;i++){const v=data.objects[i],o=objects[i];o.parent=map[v.parentId]||null;o.distance=v.distance;o.angle=v.angle;o.speed=v.speed;o.life=v.life;o.lifeStage=v.lifeStage;place(o)}simAge=data.age||0;health=data.health||100;if(data.progression)Object.assign(progression,data.progression);refreshEconomy();refresh();toast('Сохранение загружено')}
-function newWorld(){if(!confirm('Создать новую вселенную? Несохранённые изменения пропадут.'))return;[...objects].forEach(o=>removeObject(o));simAge=0;health=100;camera.position.set(0,42,88);controls.target.set(0,0,0);choose(null);refresh();log('Создана новая вселенная')}
+function newWorld(){if(!confirm('Создать новую вселенную? Несохранённые изменения пропадут.'))return;[...objects].forEach(o=>removeObject(o));simAge=0;health=100;camera.position.set(0,62,135);controls.target.set(0,0,0);choose(null);refresh();log('Создана новая вселенная')}
 function supernova(){let s=selected&&['star','blue'].includes(selected.kind)?selected:objects.find(o=>o.kind==='blue');if(!s){toast('Выбери звезду или голубого гиганта');return}const p=s.group.position.clone(),r=s.radius;const flash=new THREE.Mesh(new THREE.SphereGeometry(r,32,24),new THREE.MeshBasicMaterial({color:0xffd18a,transparent:true,opacity:.95,side:THREE.DoubleSide}));flash.position.copy(p);scene.add(flash);effects.push({mesh:flash,t:0,duration:2.8});removeObject(s);log('Сверхновая!');toast('Звезда взорвалась')}
 function createBlackHole(){create('blackhole',{name:'Чёрная дыра'});toast('Чёрная дыра создана')}
 document.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-kind]').forEach(x=>x.classList.remove('active'));b.classList.add('active');create(b.dataset.kind);});
 $('#solar').onclick=solarSystem;$('#earthlike').onclick=()=>{let star=objects.find(o=>o.kind==='star'||o.kind==='blue');if(!star)star=create('star');let p=create('planet',{name:'Землеподобная планета',parent:star,distance:22,color:0x3e9a83});p.life=1;p.lifeStage='Микроорганизмы';choose(p);toast('Планета создана')};
-$('#pause').onclick=()=>{paused=!paused;$('#pause').textContent=paused?'▶ Продолжить':'Ⅱ Пауза';$('#state')?.textContent};
+$('#pause').onclick=()=>{paused=!paused;$('#pause').textContent=paused?'▶ Продолжить':'Ⅱ Пауза'};
 $('#step').onclick=()=>{paused=true;$('#pause').textContent='▶ Продолжить';advance(.03)};
 $('#save').onclick=save;$('#load').onclick=load;$('#new').onclick=newWorld;$('#supernova').onclick=supernova;$('#blackholeEvent').onclick=createBlackHole;
 $('#speed').oninput=e=>$('#speedOut').textContent=(+e.target.value).toFixed(1)+'×';$('#gravity').oninput=e=>$('#gravityOut').textContent=(+e.target.value).toFixed(1);
 $('#showOrbits').onchange=e=>objects.forEach(o=>{if(o.orbit)o.orbit.visible=e.target.checked});
 $('#showNames').onchange=e=>objects.forEach(o=>{if(e.target.checked&&!o.label){o.label=makeLabel(o.name);o.group.add(o.label)}else if(!e.target.checked&&o.label){o.group.remove(o.label);o.label=null}});
 $('#autoLight').onchange=e=>{objects.forEach(o=>o.group.traverse(n=>{if(n.isPointLight)n.visible=e.target.checked}));toast(e.target.checked?'Звёздное освещение включено':'Звёздное освещение отключено')};
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));if(mode==='focus'&&selected)focus(selected);if(mode==='home'){controls.target.set(0,0,0);camera.position.set(0,42,88)}});
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));if(mode==='focus'&&selected)focus(selected);if(mode==='home'){controls.target.set(0,0,0);camera.position.set(0,62,135)}});
 $('#undo').onclick=()=>{const o=objects[objects.length-1];if(!o){toast('Нечего отменять');return}removeObject(o);toast('Последнее создание отменено')};
 function advance(dt){const speed=+$('#speed').value,gravity=+$('#gravity').value;simAge+=dt*speed*.0007;$('#age').textContent=simAge.toFixed(3)+' млрд лет';for(const o of objects){o.angle+=o.speed*dt*speed*Math.sqrt(gravity);o.group.rotation.y+=o.rotation*dt*speed*.2;place(o)}for(const e of [...effects]){e.t+=dt;e.mesh.scale.setScalar(1+e.t*4);e.mesh.material.opacity=Math.max(0,1-e.t/e.duration);if(e.t>e.duration){scene.remove(e.mesh);effects=effects.filter(x=>x!==e)}}health=Math.max(0,health-dt*speed*.0008);$('#health').textContent=Math.round(health)+'%'}
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);if(!paused||landPlanet)advance(dt);controls.update();starDust.rotation.y+=dt*.0005;renderer.render(scene,camera)}animate();
@@ -165,7 +197,7 @@ function doBigBang(){if(progression.totalEarned<500000)return;const gained=Math.
 $('#bigBang').onclick=doBigBang;
 const landGroup=new THREE.Group();scene.add(landGroup);let landMesh=null,rover=null,landPlanet=null;
 function landOnPlanet(o){if(!o||!['planet','gas','moon'].includes(o.kind)){toast('Выбери планету или спутник');return}if(o.kind==='gas'){toast('Газовый гигант: посадка невозможна без специального модуля');return}if(progression.energy<5){toast('Нужно 5 единиц энергии для высадки');return}progression.energy-=5;landPlanet=o;paused=true;controls.enabled=true;controls.minDistance=3;controls.maxDistance=45;scene.background=new THREE.Color(0x8ca9bd);scene.fog=new THREE.Fog(0x8ca9bd,.02,.12);while(landGroup.children.length)landGroup.remove(landGroup.children[0]);const geo=new THREE.PlaneGeometry(180,180,120,120);geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);pos.setY(i,Math.sin(x*.12)*1.8+Math.cos(z*.09)*1.3+Math.sin((x+z)*.045)*2.2)}geo.computeVertexNormals();landMesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:o.life?0x547b55:0x8b7968,roughness:1}));landGroup.add(landMesh);landGroup.add(new THREE.HemisphereLight(0xc8e4ff,0x473d32,2));const sun=new THREE.DirectionalLight(0xffedcf,2.2);sun.position.set(40,80,20);landGroup.add(sun);for(let i=0;i<70;i++){let h=.5+Math.random()*3;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.5+Math.random()*1.1),new THREE.MeshStandardMaterial({color:o.life?0x416a48:0x77716b,roughness:1}));rock.position.set((Math.random()-.5)*130,h/2,(Math.random()-.5)*130);rock.scale.y=h;landGroup.add(rock)}rover=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(1.8,.8,2.4),new THREE.MeshStandardMaterial({color:0xd7b36f,metalness:.4,roughness:.5}));body.position.y=1.1;rover.add(body);const dome=new THREE.Mesh(new THREE.SphereGeometry(.45,16,12),new THREE.MeshStandardMaterial({color:0x79d7e8,metalness:.3,roughness:.2}));dome.position.set(0,1.8,-.25);rover.add(dome);for(let x of [-.8,.8])for(let z of [-.75,.75]){let wheel=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.22,16),new THREE.MeshStandardMaterial({color:0x20252d,roughness:.9}));wheel.rotation.z=Math.PI/2;wheel.position.set(x,.55,z);rover.add(wheel)}landGroup.add(rover);rover.position.set(0,surfaceHeight(0,0)-.2,0);camera.position.set(0,rover.position.y+9,17);controls.target.set(0,0,0);$('#landName').textContent='ПОВЕРХНОСТЬ: '+o.name.toUpperCase();$('#landStatus').textContent=(o.lifeStage==='Нет'?'Неизученный мир':'Обнаружена жизнь: '+o.lifeStage)+' · биом исследуется';$('#landHud').classList.remove('hidden');$('#landPanel').classList.remove('hidden');$('#scenehint')?.classList.add('hidden');toast('Посадка выполнена');refreshEconomy()}
-function takeoff(){if(!landPlanet)return;landPlanet=null;while(landGroup.children.length)landGroup.remove(landGroup.children[0]);$('#landHud').classList.add('hidden');$('#landPanel').classList.add('hidden');scene.background=new THREE.Color(0x030711);scene.fog=new THREE.FogExp2(0x030711,.00125);controls.enabled=true;controls.minDistance=3;controls.maxDistance=900;paused=false;if(selected)focus(selected);else{camera.position.set(0,42,88);controls.target.set(0,0,0)}}
+function takeoff(){if(!landPlanet)return;landPlanet=null;while(landGroup.children.length)landGroup.remove(landGroup.children[0]);$('#landHud').classList.add('hidden');$('#landPanel').classList.add('hidden');scene.background=new THREE.Color(0x030711);scene.fog=new THREE.FogExp2(0x030711,.00125);controls.enabled=true;controls.minDistance=3;controls.maxDistance=900;paused=false;if(selected)focus(selected);else{camera.position.set(0,62,135);controls.target.set(0,0,0)}}
 $('#takeoff').onclick=takeoff;
 window.addEventListener('keydown',e=>{if(['w','a','s','d','W','A','S','D'].includes(e.key)&&landPlanet)progression.landKeys[e.key.toLowerCase()]=true});
 window.addEventListener('keyup',e=>{progression.landKeys[e.key.toLowerCase()]=false});
