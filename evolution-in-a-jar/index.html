@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Эволюция в банке 3D</title>
+<style>
+:root{color-scheme:dark;--bg:#09131a;--panel:#101f29;--panel2:#142833;--line:#29414d;--text:#e5f1ed;--muted:#91aaa6;--green:#7be0ae;--blue:#77c9e8;--gold:#e7c477}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line);background:#0d1a22}
+.brand{font-weight:800;font-size:17px;letter-spacing:.2px}.brand span{color:var(--green)}.topright{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12px}
+button,select,input{font:inherit;color:inherit}button{background:#1a3440;border:1px solid #345361;border-radius:8px;padding:8px 11px;cursor:pointer}button:hover{background:#254653}button.primary{background:#287b60;border-color:#3a9a77;color:white}button.active{border-color:var(--green);background:#204b41}
+.layout{display:grid;grid-template-columns:300px 1fr 290px;height:calc(100vh - 58px);min-height:0}
+aside{background:var(--panel);overflow:auto;padding:14px;border-right:1px solid var(--line)}aside.right{border-right:0;border-left:1px solid var(--line)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:6px 0 12px}
+h3{font-size:14px;margin:0 0 8px}.section{padding:0 0 14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}.tabs button{padding:6px 9px;font-size:12px}
+.field{margin:10px 0}.field label{display:flex;justify-content:space-between;color:#bfd0cb;font-size:12px;margin-bottom:5px}.field output{color:var(--green);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:#6fd4a4}select,input[type=number]{width:100%;background:#0b1920;border:1px solid var(--line);border-radius:7px;padding:8px}
+.organisms{display:grid;grid-template-columns:1fr 1fr;gap:6px}.org{padding:8px;text-align:left;font-size:12px;min-height:48px;display:flex;gap:7px;align-items:center}.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none;box-shadow:0 0 9px currentColor}
+.stage{position:relative;min-width:0;background:radial-gradient(ellipse at 50% 40%,#19323b 0,#0b1921 62%,#071117 100%)}#scene{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;top:14px;left:14px;display:flex;gap:7px;flex-wrap:wrap;pointer-events:none}.chip{background:#0a1921d9;border:1px solid #34505a;border-radius:20px;padding:6px 10px;font-size:11px;color:#c5d9d2;backdrop-filter:blur(8px)}
+.toolbar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:7px;background:#0a1921dc;border:1px solid var(--line);padding:8px;border-radius:12px;backdrop-filter:blur(10px)}
+.toolbar button{font-size:12px}.hint{position:absolute;bottom:18px;left:15px;color:#8fa9a5;font-size:11px;pointer-events:none}
+.metric{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #203741;font-size:12px}.metric span:last-child{color:var(--green);font-variant-numeric:tabular-nums}
+.log{font-size:11px;color:#a9bfba;max-height:210px;overflow:auto}.log div{padding:6px 0;border-bottom:1px solid #203741}
+.small{font-size:11px;color:var(--muted)}.row{display:flex;gap:6px}.row>*{flex:1}.counter{font-size:22px;font-weight:800;color:var(--green)}
+#notice{position:absolute;top:62px;left:50%;transform:translateX(-50%);background:#17392f;border:1px solid #3c8a69;padding:8px 13px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+@media(max-width:950px){.layout{grid-template-columns:250px 1fr}.right{display:none}}@media(max-width:650px){body{overflow:auto}.layout{display:flex;flex-direction:column;height:auto;min-height:calc(100vh - 58px)}.stage{height:58vh;min-height:380px;order:-1}aside{overflow:visible}.right{display:block}}
+</style>
+</head>
+<body>
+<header><div class="brand">🧪 <span>Эволюция</span> в банке <span style="color:#e5f1ed">3D</span></div><div class="topright"><span id="saveState">Локальная симуляция</span><button id="reset">Сбросить опыт</button></div></header>
+<div class="layout">
+<aside>
+<div class="section"><h2>Каталог жизни</h2><div class="small">Выбери организм и добавь его в экосистему</div><div class="field"><label>Группа</label><select id="group"><option value="all">Все организмы</option><option value="microbe">Бактерии</option><option value="algae">Водоросли</option><option value="protozoa">Простейшие</option><option value="microanimal">Микроживотные</option><option value="fungi">Грибы</option><option value="plant">Растения</option></select></div><div class="organisms" id="organisms"></div><div class="field"><label>Количество для добавления</label><input id="amount" type="number" min="1" max="500" value="12"></div><button class="primary" id="add" style="width:100%">＋ Добавить выбранных</button><div class="small" id="selectedInfo" style="margin-top:7px">Выбери организм в каталоге</div></div>
+<div class="section"><h2>Материалы и декор</h2><div class="row"><button data-decor="stone">Камни</button><button data-decor="wood">Коряга</button></div><div class="row" style="margin-top:6px"><button data-decor="leaf">Листья</button><button data-decor="plant">Растения</button></div><div class="field"><label>Тип грунта</label><select id="substrate"><option>Песок</option><option>Ил</option><option>Глина</option><option>Галька</option><option>Листовой опад</option></select></div></div>
+<div class="section"><h2>Среда обитания</h2>
+<div class="field"><label>Температура <output id="tempV">22 °C</output></label><input id="temp" type="range" min="0" max="45" value="22"></div>
+<div class="field"><label>Кислород <output id="oxyV">7.0 мг/л</output></label><input id="oxy" type="range" min="0" max="14" step=".1" value="7"></div>
+<div class="field"><label>Кислотность pH <output id="phV">7.0</output></label><input id="ph" type="range" min="3" max="11" step=".1" value="7"></div>
+<div class="field"><label>Солёность <output id="saltV">0.5 ‰</output></label><input id="salt" type="range" min="0" max="40" step=".5" value=".5"></div>
+<div class="field"><label>Питательные вещества <output id="nutV">55%</output></label><input id="nut" type="range" min="0" max="100" value="55"></div>
+<div class="field"><label>Органика <output id="orgV">35%</output></label><input id="org" type="range" min="0" max="100" value="35"></div>
+<div class="field"><label>Освещение <output id="lightV">60%</output></label><input id="light" type="range" min="0" max="100" value="60"></div>
+<div class="field"><label>Мутность <output id="turbV">15%</output></label><input id="turb" type="range" min="0" max="100" value="15"></div>
+<div class="field"><label>Уровень воды <output id="waterV">85%</output></label><input id="water" type="range" min="25" max="100" value="85"></div>
+</div>
+</aside>
+<main class="stage"><canvas id="scene"></canvas><div class="hud"><div class="chip" id="clock">День 1 · 00:00</div><div class="chip" id="pop">Организмов: 0</div><div class="chip" id="status">● Стабильность: —</div></div><div id="notice"></div><div class="hint">Перетаскивай мышью — вращение · Колесо — приближение · Правая кнопка — сдвиг</div><div class="toolbar"><button id="pause">Ⅱ Пауза</button><button data-speed="1" class="active">1×</button><button data-speed="5">5×</button><button data-speed="20">20×</button><button data-speed="100">100×</button></div></main>
+<aside class="right">
+<div class="section"><h2>Состояние экосистемы</h2><div class="counter" id="dayCount">1</div><div class="small">день эксперимента</div><div class="metric"><span>Живые организмы</span><span id="liveCount">0</span></div><div class="metric"><span>Виды в банке</span><span id="speciesCount">0</span></div><div class="metric"><span>Биомасса</span><span id="biomass">0</span></div><div class="metric"><span>Разнообразие</span><span id="diversity">0%</span></div><div class="metric"><span>Средний стресс</span><span id="stress">—</span></div></div>
+<div class="section"><h2>Биохимические показатели</h2><div class="metric"><span>Растворённый кислород</span><span id="mOxy">7.0 мг/л</span></div><div class="metric"><span>Питательные вещества</span><span id="mNut">55%</span></div><div class="metric"><span>Органическое вещество</span><span id="mOrg">35%</span></div><div class="metric"><span>pH</span><span id="mPh">7.0</span></div></div>
+<div class="section"><h2>Журнал наблюдений</h2><div class="log" id="log"><div>День 1. Банка подготовлена. Добавь первые организмы.</div></div></div>
+<div class="section"><h2>Управление опытом</h2><div class="row"><button id="feed">＋ Корм</button><button id="aerate">◎ Аэрация</button></div><div class="row" style="margin-top:6px"><button id="changeWater">Сменить воду</button><button id="sample">Взять пробу</button></div><p class="small">Симуляция использует упрощённую экологическую модель: параметры среды влияют на рост, стресс, размножение и смертность. Это экспериментальная игровая модель, а не точный прогноз реального аквариума.</p></div>
+</aside>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+const $=id=>document.getElementById(id);
+const catalog=[
+{id:'decomposer',name:'Бактерии-разлагатели',group:'microbe',color:0xd8bc78,kind:'bacteria',size:.045,rate:1.2,food:'organic',desc:'Разлагают органические остатки'},
+{id:'cyanobacteria',name:'Цианобактерии',group:'microbe',color:0x42c5a0,kind:'algae',size:.055,rate:1.1,food:'light',desc:'Фотосинтезирующие бактерии'},
+{id:'greenalgae',name:'Зелёные микроводоросли',group:'algae',color:0x79dc72,kind:'algae',size:.07,rate:1.4,food:'light',desc:'Используют свет и минеральные вещества'},
+{id:'diatom',name:'Диатомовые водоросли',group:'algae',color:0xd9c36c,kind:'algae',size:.065,rate:.8,food:'light',desc:'Клетки с кремнезёмной оболочкой'},
+{id:'filament',name:'Нитчатые водоросли',group:'algae',color:0x3cae68,kind:'plant',size:.09,rate:.65,food:'light',desc:'Образуют длинные нити'},
+{id:'amoeba',name:'Амёбы',group:'protozoa',color:0xd69bd6,kind:'protozoa',size:.105,rate:.65,food:'microbe',desc:'Движутся ложноножками и захватывают бактерий'},
+{id:'paramecium',name:'Инфузории',group:'protozoa',color:0x92c9ef,kind:'protozoa',size:.09,rate:.8,food:'microbe',desc:'Ресничные одноклеточные хищники'},
+{id:'euglena',name:'Эвглены',group:'protozoa',color:0x76db9a,kind:'protozoa',size:.075,rate:1,food:'light',desc:'Жгутиковые организмы со смешанным питанием'},
+{id:'rotifer',name:'Коловратки',group:'microanimal',color:0xf0b878,kind:'animal',size:.13,rate:.35,food:'algae',desc:'Микроскопические многоклеточные животные'},
+{id:'nematode',name:'Нематоды',group:'microanimal',color:0xe8d0a1,kind:'animal',size:.14,rate:.28,food:'microbe',desc:'Мелкие черви, питающиеся микробами'},
+{id:'copepod',name:'Веслоногие рачки',group:'microanimal',color:0xf1a66e,kind:'animal',size:.16,rate:.25,food:'algae',desc:'Планктонные ракообразные'},
+{id:'hydra',name:'Гидры',group:'microanimal',color:0x9bd7bd,kind:'animal',size:.18,rate:.12,food:'protozoa',desc:'Полипы, ловящие добычу щупальцами'},
+{id:'yeast',name:'Дрожжи',group:'fungi',color:0xe6c1a0,kind:'fungi',size:.055,rate:1,food:'organic',desc:'Одноклеточные грибы'},
+{id:'watermold',name:'Водные плесневые грибы',group:'fungi',color:0xb4d3c5,kind:'fungi',size:.08,rate:.55,food:'organic',desc:'Разлагают органические остатки'},
+{id:'duckweed',name:'Ряска',group:'plant',color:0x66c77c,kind:'plant',size:.17,rate:.18,food:'light',desc:'Плавающее растение, затеняющее воду'},
+{id:'moss',name:'Водный мох',group:'plant',color:0x438f61,kind:'plant',size:.19,rate:.12,food:'light',desc:'Растёт на поверхностях и укрытиях'},
+{id:'snail',name:'Мелкая улитка',group:'microanimal',color:0xd5a66d,kind:'animal',size:.19,rate:.09,food:'algae',desc:'Соскабливает обрастания с поверхностей'},
+{id:'planaria',name:'Планарии',group:'microanimal',color:0xb78bba,kind:'animal',size:.17,rate:.12,food:'protozoa',desc:'Свободноживущие плоские черви'},
+{id:'amphipod',name:'Бокоплавы',group:'microanimal',color:0xc6a47c,kind:'animal',size:.18,rate:.12,food:'organic',desc:'Мелкие рачки, перерабатывающие детрит'},
+{id:'colony',name:'Колониальные водоросли',group:'algae',color:0x9bd66c,kind:'algae',size:.12,rate:.7,food:'light',desc:'Образуют группы клеток'}
+];
+let selected=catalog[0],paused=false,speed=1,simTime=0,day=1,organisms=[],decor=[],last=performance.now(),logTimer=0;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1a22);scene.fog=new THREE.Fog(0x0b1a22,8,22);
+const camera=new THREE.PerspectiveCamera(42,1,.01,100);camera.position.set(5,4.5,7);
+const renderer=new THREE.WebGLRenderer({canvas:$('scene'),antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize($('scene').clientWidth,$('scene').clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,1.6,0);controls.minDistance=2.7;controls.maxDistance=15;
+scene.add(new THREE.HemisphereLight(0xc8efff,0x263b2b,2));const key=new THREE.DirectionalLight(0xffe6bf,2.2);key.position.set(-4,7,5);scene.add(key);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x142a30,roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=-.1;scene.add(floor);
+const jar=new THREE.Group();scene.add(jar);
+const glass=new THREE.Mesh(new THREE.CylinderGeometry(1.48,1.34,3.8,72,1,true),new THREE.MeshPhysicalMaterial({color:0x9edbe0,metalness:0,roughness:.08,transmission:.88,thickness:.12,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}));glass.position.y=1.95;jar.add(glass);
+const base=new THREE.Mesh(new THREE.CylinderGeometry(1.34,1.34,.12,72),new THREE.MeshPhysicalMaterial({color:0x91c8c6,roughness:.14,transmission:.35,transparent:true,opacity:.55}));base.position.y=.08;jar.add(base);
+const rim=new THREE.Mesh(new THREE.TorusGeometry(1.48,.045,12,80),new THREE.MeshStandardMaterial({color:0x9dc9c9,metalness:.25,roughness:.2}));rim.rotation.x=Math.PI/2;rim.position.y=3.88;jar.add(rim);
+const waterMat=new THREE.MeshPhysicalMaterial({color:0x247f9b,transparent:true,opacity:.19,roughness:.08,transmission:.3,side:THREE.DoubleSide});
+const water=new THREE.Mesh(new THREE.CylinderGeometry(1.43,1.34,3.1,64,1,true),waterMat);water.position.y=1.65;jar.add(water);
+const bed=new THREE.Mesh(new THREE.CylinderGeometry(1.34,1.34,.24,64),new THREE.MeshStandardMaterial({color:0x947b52,roughness:1}));bed.position.y=.19;jar.add(bed);
+const bubbleGeo=new THREE.SphereGeometry(.025,8,8);const bubbles=[];
+for(let i=0;i<30;i++){const m=new THREE.Mesh(bubbleGeo,new THREE.MeshBasicMaterial({color:0xb6e9ef,transparent:true,opacity:.45}));m.position.set((Math.random()-.5)*2,.4+Math.random()*2.5,(Math.random()-.5)*2);jar.add(m);bubbles.push(m)}
+function addRock(x,z,s=1){const mesh=new THREE.Mesh(new THREE.DodecahedronGeometry(.18*s,1),new THREE.MeshStandardMaterial({color:[0x66746c,0x827d70,0x596b70][Math.floor(Math.random()*3)],roughness:1}));mesh.position.set(x,.28+s*.04,z);mesh.scale.set(1,.65+Math.random()*.4,.8);mesh.rotation.set(Math.random(),Math.random(),Math.random());jar.add(mesh);decor.push(mesh)}
+function addWood(){const g=new THREE.Group();const mat=new THREE.MeshStandardMaterial({color:0x70533b,roughness:1});const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.055,.09,.95,8),mat);trunk.rotation.z=1.0;trunk.position.set(0,.72,0);g.add(trunk);for(let i=0;i<3;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.025,.045,.48,7),mat);b.position.set((Math.random()-.5)*.6,1+Math.random()*.2,(Math.random()-.5)*.5);b.rotation.z=Math.random()*2-1;g.add(b)}g.position.set((Math.random()-.5)*1,.0,(Math.random()-.5)*1);jar.add(g);decor.push(g)}
+function addLeaf(){const m=new THREE.Mesh(new THREE.PlaneGeometry(.22,.12),new THREE.MeshStandardMaterial({color:0x876f43,side:THREE.DoubleSide,roughness:1}));m.rotation.set(-Math.PI/2,Math.random()*6,0);m.position.set((Math.random()-.5)*1.5,.34,(Math.random()-.5)*1.5);jar.add(m);decor.push(m)}
+function addPlant(){const g=new THREE.Group();const mat=new THREE.MeshStandardMaterial({color:0x3c9b61,roughness:.8,side:THREE.DoubleSide});for(let i=0;i<6;i++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.055,.65+Math.random()*.45,5),mat);leaf.position.set((Math.random()-.5)*.22,.55+Math.random()*.25,(Math.random()-.5)*.22);leaf.rotation.z=(Math.random()-.5)*.7;g.add(leaf)}g.position.set((Math.random()-.5)*1.6,.3,(Math.random()-.5)*1.6);jar.add(g);decor.push(g)}
+for(let i=0;i<18;i++)addRock((Math.random()-.5)*2.1,(Math.random()-.5)*2.1,.55+Math.random());
+addWood();addPlant();addPlant();
+function makeMesh(spec){let geo;if(spec.kind==='plant')geo=new THREE.ConeGeometry(spec.size*.55,spec.size*2,7);else if(spec.kind==='animal')geo=new THREE.CapsuleGeometry(spec.size*.35,spec.size*.8,3,7);else if(spec.kind==='fungi')geo=new THREE.SphereGeometry(spec.size,10,8);else geo=new THREE.IcosahedronGeometry(spec.size,1);
+const mat=new THREE.MeshStandardMaterial({color:spec.color,roughness:.65,emissive:spec.color,emissiveIntensity:.13});const mesh=new THREE.Mesh(geo,mat);return mesh}
+function addOrganism(spec,n=1){for(let i=0;i<n&&organisms.length<1200;i++){const mesh=makeMesh(spec);const p={spec,mesh,age:0,energy:.55+Math.random()*.4,stress:0,phase:Math.random()*6.28,alive:true};mesh.position.set((Math.random()-.5)*1.85,.5+Math.random()*2.7,(Math.random()-.5)*1.85);mesh.scale.setScalar(.75+Math.random()*.6);jar.add(mesh);organisms.push(p)}updateStats()}
+function renderCatalog(){const group=$('group').value;const host=$('organisms');host.innerHTML='';catalog.filter(s=>group==='all'||s.group===group).forEach(s=>{const b=document.createElement('button');b.className='org'+(selected.id===s.id?' active':'');b.innerHTML='<i class="dot" style="background:#'+s.color.toString(16).padStart(6,'0')+';color:#'+s.color.toString(16).padStart(6,'0')+'"></i><span>'+s.name+'</span>';b.onclick=()=>{selected=s;renderCatalog();$('selectedInfo').textContent=s.desc};host.appendChild(b)})}
+renderCatalog();
+$('group').onchange=renderCatalog;
+$('add').onclick=()=>{const n=Math.max(1,Math.min(500,Number($('amount').value)||1));addOrganism(selected,n);note('Добавлено: '+selected.name+' — '+n)};
+document.querySelectorAll('[data-decor]').forEach(b=>b.onclick=()=>{const d=b.dataset.decor;if(d==='stone')for(let i=0;i<4;i++)addRock((Math.random()-.5)*2.2,(Math.random()-.5)*2.2,.5+Math.random());if(d==='wood')addWood();if(d==='leaf')for(let i=0;i<5;i++)addLeaf();if(d==='plant')addPlant();note('Материал добавлен: '+b.textContent)});
+function val(id){return Number($(id).value)}function env(){return{temp:val('temp'),oxy:val('oxy'),ph:val('ph'),salt:val('salt'),nut:val('nut'),org:val('org'),light:val('light'),turb:val('turb')}}
+for(const id of ['temp','oxy','ph','salt','nut','org','light','turb','water'])$(id).addEventListener('input',()=>{const suffix={temp:' °C',oxy:' мг/л',ph:'',salt:' ‰',nut:'%',org:'%',light:'%',turb:'%',water:'%'}[id];$(id+'V').textContent=val(id).toFixed(id==='oxy'||id==='ph'||id==='salt'?1:0)+suffix;if(id==='water'){water.scale.y=val('water')/85;water.position.y=.25+1.4*val('water')/100}});
+function note(s){const d=document.createElement('div');d.textContent='День '+day+'. '+s;$('log').prepend(d);while($('log').children.length>35)$('log').lastChild.remove();const n=$('notice');n.textContent=s;n.style.opacity=1;setTimeout(()=>n.style.opacity=0,1600)}
+function countKind(k){return organisms.filter(o=>o.spec.kind===k).length}
+function suitability(o,e){let score=1;score*=Math.max(.05,1-Math.abs(e.temp-22)/32);score*=Math.max(.05,1-Math.abs(e.ph-7)/5);score*=Math.max(.05,1-Math.abs(e.salt-.5)/42);if(o.spec.kind==='algae'||o.spec.kind==='plant')score*=.2+e.light/100; if(o.spec.food==='organic')score*=.25+e.org/100;if(o.spec.food==='light')score*=.2+e.nut/120;score*=.25+e.oxy/12;return Math.min(1.2,score)}
+function simulate(dt){const e=env();simTime+=dt;day=1+Math.floor(simTime/90);const micro=countKind('bacteria')+countKind('fungi');const algae=countKind('algae')+countKind('plant');let births=0,deaths=0;
+for(let i=organisms.length-1;i>=0;i--){const o=organisms[i];o.age+=dt;o.phase+=dt*(.7+o.spec.rate);const fit=suitability(o,e);o.stress=Math.min(1,Math.max(0,o.stress+(1-fit)*dt*.045-fit*.004));o.energy+=(fit-.52)*dt*.018;
+if(o.spec.kind==='algae'||o.spec.kind==='plant'){o.energy+=(e.light/100)*dt*.008;o.mesh.rotation.z=Math.sin(o.phase)*.12}
+else{o.mesh.rotation.y+=dt*.35;o.mesh.position.x+=Math.sin(o.phase)*dt*.035;o.mesh.position.z+=Math.cos(o.phase*.8)*dt*.03}
+o.mesh.position.y+=Math.sin(o.phase*1.4)*dt*.018;o.mesh.position.x=THREE.MathUtils.clamp(o.mesh.position.x,-1.18,1.18);o.mesh.position.z=THREE.MathUtils.clamp(o.mesh.position.z,-1.18,1.18);o.mesh.position.y=THREE.MathUtils.clamp(o.mesh.position.y,.42,3.55);
+if(o.spec.kind==='protozoa'||o.spec.kind==='animal'){o.energy-=dt*.0025;if(o.spec.food==='microbe'&&micro>0)o.energy+=dt*.001;if(o.spec.food==='algae'&&algae>0)o.energy+=dt*.0015}
+if(o.spec.food==='organic')o.energy+=dt*(e.org/100)*.001;
+if(o.energy>1.08&&organisms.length<1200&&Math.random()<dt*.012*o.spec.rate){o.energy*=.57;const baby=makeMesh(o.spec);baby.position.copy(o.mesh.position).add(new THREE.Vector3((Math.random()-.5)*.16,(Math.random()-.5)*.16,(Math.random()-.5)*.16));jar.add(baby);organisms.push({spec:o.spec,mesh:baby,age:0,energy:.48,stress:o.stress,phase:Math.random()*6,alive:true});births++}
+if(o.energy<.03||o.stress>.98||o.age>420&&Math.random()<dt*.01){jar.remove(o.mesh);o.mesh.geometry.dispose();organisms.splice(i,1);deaths++}
+}
+$('clock').textContent='День '+day+' · '+Math.floor((simTime%90)/90*24).toString().padStart(2,'0')+':'+Math.floor((simTime%90%3)*20).toString().padStart(2,'0');if(births&&Math.random()<.25)note('Появились новые особи: '+births);if(deaths&&Math.random()<.3)note('Погибло организмов: '+deaths);
+$('org').value=Math.max(0,val('org')-dt*.025*micro/100);$('nut').value=Math.max(0,val('nut')-dt*.012*algae/100);$('oxy').value=Math.min(14,val('oxy')+dt*(algae*.0008-micro*.00015));for(const id of ['oxy','nut','org'])$(id).dispatchEvent(new Event('input'))}
+function updateStats(){const n=organisms.length;const species=new Set(organisms.map(o=>o.spec.id));$('pop').textContent='Организмов: '+n;$('liveCount').textContent=n;$('speciesCount').textContent=species.size;$('biomass').textContent=(organisms.reduce((a,o)=>a+o.spec.size,0)*10).toFixed(1);$('diversity').textContent=(species.size/catalog.length*100).toFixed(0)+'%';$('stress').textContent=n?(organisms.reduce((a,o)=>a+o.stress,0)/n*100).toFixed(0)+'%':'—';$('status').textContent=n?'● Экосистема активна':'● Ожидает заселения';$('dayCount').textContent=day;const e=env();$('mOxy').textContent=e.oxy.toFixed(1)+' мг/л';$('mNut').textContent=e.nut.toFixed(0)+'%';$('mOrg').textContent=e.org.toFixed(0)+'%';$('mPh').textContent=e.ph.toFixed(1)}
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▶ Продолжить':'Ⅱ Пауза'};
+document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{speed=Number(b.dataset.speed);document.querySelectorAll('[data-speed]').forEach(x=>x.classList.toggle('active',x===b))});
+$('feed').onclick=()=>{$('org').value=Math.min(100,val('org')+25);$('nut').value=Math.min(100,val('nut')+12);$('org').dispatchEvent(new Event('input'));$('nut').dispatchEvent(new Event('input'));note('Добавлена порция органического корма')};
+$('aerate').onclick=()=>{$('oxy').value=Math.min(14,val('oxy')+2.5);$('oxy').dispatchEvent(new Event('input'));note('Вода насыщена кислородом')};
+$('changeWater').onclick=()=>{$('oxy').value=8;$('turb').value=Math.max(0,val('turb')-20);$('salt').value=Math.max(0,val('salt')*.65);$('oxy').dispatchEvent(new Event('input'));$('turb').dispatchEvent(new Event('input'));$('salt').dispatchEvent(new Event('input'));note('Часть воды заменена')};
+$('sample').onclick=()=>{updateStats();note('Проба взята: '+organisms.length+' особей, '+new Set(organisms.map(o=>o.spec.id)).size+' видов')};
+$('substrate').onchange=e=>{bed.material.color.set(({Песок:0xb49a67,Ил:0x594b3c,Глина:0x9a654b,Галька:0x727b78,'Листовой опад':0x62563b})[e.target.value]);note('Грунт изменён: '+e.target.value)};
+$('reset').onclick=()=>{organisms.forEach(o=>{jar.remove(o.mesh);o.mesh.geometry.dispose()});organisms=[];simTime=0;day=1;updateStats();note('Новый эксперимент начат')};
+function resize(){const w=$('scene').clientWidth,h=$('scene').clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}window.addEventListener('resize',resize);
+function animate(now){requestAnimationFrame(animate);const dt=Math.min(.06,(now-last)/1000);last=now;if(!paused)simulate(dt*speed);for(const b of bubbles){b.position.y+=dt*(.2+speed*.012);if(b.position.y>3.65){b.position.y=.35;b.position.x=(Math.random()-.5)*2;b.position.z=(Math.random()-.5)*2}}controls.update();renderer.render(scene,camera);if(Math.floor(now/1000)!==Math.floor((now-dt*1000)/1000))updateStats()}requestAnimationFrame(animate);updateStats();
+</script>
+</body></html>
