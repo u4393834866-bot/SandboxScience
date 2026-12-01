@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Эволюция в банке 3D</title>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
 <style>
 :root{color-scheme:dark;--bg:#09131a;--panel:#101f29;--panel2:#142833;--line:#29414d;--text:#e5f1ed;--muted:#91aaa6;--green:#7be0ae;--blue:#77c9e8;--gold:#e7c477}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
@@ -111,7 +114,10 @@ $('group').onchange=renderCatalog;
 $('add').onclick=()=>{const n=Math.max(1,Math.min(500,Number($('amount').value)||1));addOrganism(selected,n);note('Добавлено: '+selected.name+' — '+n)};
 document.querySelectorAll('[data-decor]').forEach(b=>b.onclick=()=>{const d=b.dataset.decor;if(d==='stone')for(let i=0;i<4;i++)addRock((Math.random()-.5)*2.2,(Math.random()-.5)*2.2,.5+Math.random());if(d==='wood')addWood();if(d==='leaf')for(let i=0;i<5;i++)addLeaf();if(d==='plant')addPlant();note('Материал добавлен: '+b.textContent)});
 function val(id){return Number($(id).value)}function env(){return{temp:val('temp'),oxy:val('oxy'),ph:val('ph'),salt:val('salt'),nut:val('nut'),org:val('org'),light:val('light'),turb:val('turb')}}
-for(const id of ['temp','oxy','ph','salt','nut','org','light','turb','water'])$(id).addEventListener('input',()=>{const suffix={temp:' °C',oxy:' мг/л',ph:'',salt:' ‰',nut:'%',org:'%',light:'%',turb:'%',water:'%'}[id];$(id+'V').textContent=val(id).toFixed(id==='oxy'||id==='ph'||id==='salt'?1:0)+suffix;if(id==='water'){water.scale.y=val('water')/85;water.position.y=.25+1.4*val('water')/100}});
+function applyWaterLevel(){const pct=val('water');const h=.9+2.2*pct/100;water.scale.y=h/3.1;water.position.y=.32+h/2}
+function applyEnvironmentVisuals(){const e=env();waterMat.opacity=.12+e.turb/100*.24;key.intensity=.35+e.light/100*2.1;scene.fog.density=.012+e.turb/100*.035}
+for(const id of ['temp','oxy','ph','salt','nut','org','light','turb','water'])$(id).addEventListener('input',()=>{const suffix={temp:' °C',oxy:' мг/л',ph:'',salt:' ‰',nut:'%',org:'%',light:'%',turb:'%',water:'%'}[id];$(id+'V').textContent=val(id).toFixed(id==='oxy'||id==='ph'||id==='salt'?1:0)+suffix;if(id==='water')applyWaterLevel();applyEnvironmentVisuals();updateStats()});
+applyWaterLevel();applyEnvironmentVisuals();
 function note(s){const d=document.createElement('div');d.textContent='День '+day+'. '+s;$('log').prepend(d);while($('log').children.length>35)$('log').lastChild.remove();const n=$('notice');n.textContent=s;n.style.opacity=1;setTimeout(()=>n.style.opacity=0,1600)}
 function countKind(k){return organisms.filter(o=>o.spec.kind===k).length}
 function suitability(o,e){let score=1;score*=Math.max(.05,1-Math.abs(e.temp-22)/32);score*=Math.max(.05,1-Math.abs(e.ph-7)/5);score*=Math.max(.05,1-Math.abs(e.salt-.5)/42);if(o.spec.kind==='algae'||o.spec.kind==='plant')score*=.2+e.light/100; if(o.spec.food==='organic')score*=.25+e.org/100;if(o.spec.food==='light')score*=.2+e.nut/120;score*=.25+e.oxy/12;return Math.min(1.2,score)}
@@ -126,7 +132,7 @@ if(o.energy>1.08&&organisms.length<1200&&Math.random()<dt*.012*o.spec.rate){o.en
 if(o.energy<.03||o.stress>.98||o.age>420&&Math.random()<dt*.01){jar.remove(o.mesh);o.mesh.geometry.dispose();organisms.splice(i,1);deaths++}
 }
 $('clock').textContent='День '+day+' · '+Math.floor((simTime%90)/90*24).toString().padStart(2,'0')+':'+Math.floor((simTime%90%3)*20).toString().padStart(2,'0');if(births&&Math.random()<.25)note('Появились новые особи: '+births);if(deaths&&Math.random()<.3)note('Погибло организмов: '+deaths);
-$('org').value=Math.max(0,val('org')-dt*.025*micro/100);$('nut').value=Math.max(0,val('nut')-dt*.012*algae/100);$('oxy').value=Math.min(14,val('oxy')+dt*(algae*.0008-micro*.00015));for(const id of ['oxy','nut','org'])$(id).dispatchEvent(new Event('input'))}
+$('org').value=Math.max(0,val('org')-dt*.025*micro/100);$('nut').value=Math.max(0,val('nut')-dt*.012*algae/100);$('oxy').value=Math.min(14,val('oxy')+dt*(algae*.0008-micro*.00015));for(const id of ['oxy','nut','org'])$(id).dispatchEvent(new Event('input'));updateStats()}
 function updateStats(){const n=organisms.length;const species=new Set(organisms.map(o=>o.spec.id));$('pop').textContent='Организмов: '+n;$('liveCount').textContent=n;$('speciesCount').textContent=species.size;$('biomass').textContent=(organisms.reduce((a,o)=>a+o.spec.size,0)*10).toFixed(1);$('diversity').textContent=(species.size/catalog.length*100).toFixed(0)+'%';$('stress').textContent=n?(organisms.reduce((a,o)=>a+o.stress,0)/n*100).toFixed(0)+'%':'—';$('status').textContent=n?'● Экосистема активна':'● Ожидает заселения';$('dayCount').textContent=day;const e=env();$('mOxy').textContent=e.oxy.toFixed(1)+' мг/л';$('mNut').textContent=e.nut.toFixed(0)+'%';$('mOrg').textContent=e.org.toFixed(0)+'%';$('mPh').textContent=e.ph.toFixed(1)}
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▶ Продолжить':'Ⅱ Пауза'};
 document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{speed=Number(b.dataset.speed);document.querySelectorAll('[data-speed]').forEach(x=>x.classList.toggle('active',x===b))});
