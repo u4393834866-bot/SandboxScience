@@ -3,9 +3,6 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Эволюция в банке 3D</title>
-<script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
-</script>
 <style>
 :root{color-scheme:dark;--bg:#09131a;--panel:#101f29;--panel2:#142833;--line:#29414d;--text:#e5f1ed;--muted:#91aaa6;--green:#7be0ae;--blue:#77c9e8;--gold:#e7c477}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
@@ -59,7 +56,6 @@ input[type=range]{width:100%;accent-color:#6fd4a4}select,input[type=number]{widt
 </div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 const $=id=>document.getElementById(id);
 const catalog=[
 {id:'decomposer',name:'Бактерии-разлагатели',group:'microbe',color:0xd8bc78,kind:'bacteria',size:.045,rate:1.2,food:'organic',desc:'Разлагают органические остатки'},
@@ -87,7 +83,23 @@ let selected=catalog[0],paused=false,speed=1,simTime=0,day=1,organisms=[],decor=
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1a22);scene.fog=new THREE.Fog(0x0b1a22,8,22);
 const camera=new THREE.PerspectiveCamera(42,1,.01,100);camera.position.set(5,4.5,7);
 const renderer=new THREE.WebGLRenderer({canvas:$('scene'),antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize($('scene').clientWidth,$('scene').clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;
-const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,1.6,0);controls.minDistance=2.7;controls.maxDistance=15;
+// Встроенное управление камерой — без второго внешнего модуля.
+const controls={target:new THREE.Vector3(0,1.6,0),minDistance:2.7,maxDistance:15,update(){}};
+let camRadius=camera.position.distanceTo(controls.target);
+let camTheta=Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
+let camPhi=Math.acos(THREE.MathUtils.clamp((camera.position.y-controls.target.y)/camRadius,-1,1));
+let drag=null;
+renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+renderer.domElement.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,button:e.button};renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointerup',()=>drag=null);
+renderer.domElement.addEventListener('pointercancel',()=>drag=null);
+renderer.domElement.addEventListener('pointermove',e=>{
+ if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+ if(drag.button===2){const right=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0);const up=new THREE.Vector3().setFromMatrixColumn(camera.matrix,1);controls.target.addScaledVector(right,-dx*.006*camRadius).addScaledVector(up,dy*.006*camRadius)}
+ else{camTheta-=dx*.008;camPhi=THREE.MathUtils.clamp(camPhi+dy*.008,.12,Math.PI-.12)}
+});
+renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();camRadius=THREE.MathUtils.clamp(camRadius*Math.exp(e.deltaY*.001),controls.minDistance,controls.maxDistance)},{passive:false});
+controls.update=()=>{camera.position.set(controls.target.x+camRadius*Math.sin(camPhi)*Math.sin(camTheta),controls.target.y+camRadius*Math.cos(camPhi),controls.target.z+camRadius*Math.sin(camPhi)*Math.cos(camTheta));camera.lookAt(controls.target)};controls.update();
 scene.add(new THREE.HemisphereLight(0xc8efff,0x263b2b,2));const key=new THREE.DirectionalLight(0xffe6bf,2.2);key.position.set(-4,7,5);scene.add(key);
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x142a30,roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=-.1;scene.add(floor);
 const jar=new THREE.Group();scene.add(jar);
@@ -142,7 +154,9 @@ $('changeWater').onclick=()=>{$('oxy').value=8;$('turb').value=Math.max(0,val('t
 $('sample').onclick=()=>{updateStats();note('Проба взята: '+organisms.length+' особей, '+new Set(organisms.map(o=>o.spec.id)).size+' видов')};
 $('substrate').onchange=e=>{bed.material.color.set(({Песок:0xb49a67,Ил:0x594b3c,Глина:0x9a654b,Галька:0x727b78,'Листовой опад':0x62563b})[e.target.value]);note('Грунт изменён: '+e.target.value)};
 $('reset').onclick=()=>{organisms.forEach(o=>{jar.remove(o.mesh);o.mesh.geometry.dispose()});organisms=[];simTime=0;day=1;updateStats();note('Новый эксперимент начат')};
-function resize(){const w=$('scene').clientWidth,h=$('scene').clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}window.addEventListener('resize',resize);
+function resize(){const w=Math.max(1,$('scene').clientWidth),h=Math.max(1,$('scene').clientHeight);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}window.addEventListener('resize',resize);
 function animate(now){requestAnimationFrame(animate);const dt=Math.min(.06,(now-last)/1000);last=now;if(!paused)simulate(dt*speed);for(const b of bubbles){b.position.y+=dt*(.2+speed*.012);if(b.position.y>3.65){b.position.y=.35;b.position.x=(Math.random()-.5)*2;b.position.z=(Math.random()-.5)*2}}controls.update();renderer.render(scene,camera);if(Math.floor(now/1000)!==Math.floor((now-dt*1000)/1000))updateStats()}requestAnimationFrame(animate);updateStats();
+window.addEventListener('error',e=>{const n=$('notice');n.textContent='Ошибка симуляции: '+(e.message||'неизвестная ошибка');n.style.opacity=1});
+window.addEventListener('unhandledrejection',e=>{const n=$('notice');n.textContent='Ошибка загрузки: '+(e.reason?.message||String(e.reason));n.style.opacity=1});
 </script>
 </body></html>
