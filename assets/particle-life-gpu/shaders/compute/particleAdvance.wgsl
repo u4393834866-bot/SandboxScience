@@ -23,6 +23,8 @@ struct SimOptions {
     thermalTemperature1: f32,
     thermalTemperature2: f32,
     thermalDimensions: u32,
+    thermalTemperature3: f32,
+    thermalTemperature4: f32,
 };
 struct Particle {
     x : f32,
@@ -70,26 +72,39 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
     particle.vx *= dt.friction;
     particle.vy *= dt.friction;
 
-    // Langevin thermostat: each temperature controls one velocity axis in 2D mode.
-    // In 1D mode, the single temperature is shared by both spatial axes.
-    // Keep all random work out of the default (zero-temperature) path.
-    let temperatureX = max(options.thermalTemperature1, 0.0);
-    let temperatureY = select(temperatureX, max(options.thermalTemperature2, 0.0), options.thermalDimensions > 1u);
-    if (temperatureX > 0.0 || temperatureY > 0.0) {
-        let seed = id.x
-            ^ bitcast<u32>(particle.x)
-            ^ (bitcast<u32>(particle.y) * 0x9e3779b9u)
-            ^ bitcast<u32>(particle.vx + particle.vy);
-        // Preserve the thermostat response when friction is nonzero, but do not
-        // completely disable thermal motion at zero friction. In the frictionless
-        // limit, use a timestep-scaled random impulse so the diffusion stays finite.
+    // Dimension-aware thermal impulse. 0D has no translational degrees of freedom.
+    // 1D shares one reservoir across both visible axes; 2D uses independent axes.
+    // 3D projects a shared hidden-axis fluctuation into X/Y (correlated motion).
+    // 4D projects two orthogonal pairs of fluctuations into X/Y.
+    let dimensions = options.thermalDimensions;
+    if (dimensions > 0u) {
+        let t1 = max(options.thermalTemperature1, 0.0);
+        let t2 = max(options.thermalTemperature2, 0.0);
+        let t3 = max(options.thermalTemperature3, 0.0);
+        let t4 = max(options.thermalTemperature4, 0.0);
+        let seed = id.x ^ bitcast<u32>(particle.x) ^ (bitcast<u32>(particle.y) * 0x9e3779b9u) ^ bitcast<u32>(particle.vx + particle.vy);
         let damping = max(1.0 - dt.friction * dt.friction, dt.deltaTime * 60.0);
-        let noiseScale = sqrt(6.0 * damping);
-        if (temperatureX > 0.0) {
-            particle.vx += noiseScale * sqrt(temperatureX) * thermalNoise(seed);
-        }
-        if (temperatureY > 0.0) {
-            particle.vy += noiseScale * sqrt(temperatureY) * thermalNoise(seed ^ 0x68bc21ebu);
+        let scale = sqrt(6.0 * damping);
+        let n1 = thermalNoise(seed);
+        let n2 = thermalNoise(seed ^ 0x68bc21ebu);
+        if (dimensions == 1u) {
+            let impulse = scale * sqrt(t1);
+            particle.vx += impulse * n1;
+            particle.vy += impulse * n2;
+        } else if (dimensions == 2u) {
+            particle.vx += scale * sqrt(t1) * n1;
+            particle.vy += scale * sqrt(t2) * n2;
+        } else if (dimensions == 3u) {
+            let n3 = thermalNoise(seed ^ 0xb5297a4du);
+            // Project the third, hidden thermal axis into both screen axes.
+            particle.vx += scale * (sqrt(t1) * n1 - sqrt(t3) * n3) * 0.70710678;
+            particle.vy += scale * (sqrt(t2) * n2 - sqrt(t3) * n3) * 0.70710678;
+        } else {
+            let n3 = thermalNoise(seed ^ 0xb5297a4du);
+            let n4 = thermalNoise(seed ^ 0x1b56c4e9u);
+            // Orthogonal pair projections: (1,3) -> X and (2,4) -> Y.
+            particle.vx += scale * (sqrt(t1) * n1 + sqrt(t3) * n3) * 0.70710678;
+            particle.vy += scale * (sqrt(t2) * n2 + sqrt(t4) * n4) * 0.70710678;
         }
     }
 
