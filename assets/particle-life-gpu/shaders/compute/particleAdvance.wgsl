@@ -20,6 +20,9 @@ struct SimOptions {
     mirrorWrapCount: u32,
     cellSubdivisions: u32,
     coordinateScale: f32,
+    thermalTemperature1: f32,
+    thermalTemperature2: f32,
+    thermalDimensions: u32,
 };
 struct Particle {
     x : f32,
@@ -48,6 +51,22 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
 
     particle.vx *= dt.friction;
     particle.vy *= dt.friction;
+
+    // Experimental thermal reservoirs. Each reservoir contributes stochastic
+    // kinetic motion; 2D mode enables the second independent reservoir.
+    let thermalEnergy = options.thermalTemperature1;
+    if (options.thermalDimensions > 1u) {
+        thermalEnergy += options.thermalTemperature2;
+    }
+    if (thermalEnergy > 0.0) {
+        let seed = vec3f(particle.x + particle.vx, particle.y + particle.vy, f32(id.x));
+        let randomA = fract(sin(dot(seed, vec3f(12.9898, 78.233, 37.719))) * 43758.5453);
+        let randomB = fract(sin(dot(seed + vec3f(19.19, 3.17, 7.13), vec3f(39.346, 11.135, 83.155))) * 24634.6345);
+        let angle = randomA * 6.28318530718;
+        let amplitude = 0.03 * sqrt(thermalEnergy) * sqrt(max(dt.deltaTime * 60.0, 0.0));
+        particle.vx += cos(angle) * amplitude;
+        particle.vy += sin(angle) * amplitude;
+    }
 
     particle.x += particle.vx * dt.deltaTime * options.coordinateScale;
     particle.y += particle.vy * dt.deltaTime * options.coordinateScale;
