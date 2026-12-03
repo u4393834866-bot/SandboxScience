@@ -118,6 +118,21 @@
                             </RangeInput>
 
                             <hr border-gray-500 my-2>
+                            <p underline text-gray-300 mb-1>Thermal Dimensions (experimental)</p>
+                            <OptionBar name="thermalDimensionsGpu" v-model="particleLife.thermalDimensions" mb-2 :options="[
+                                { id: 1, label: '1D' },
+                                { id: 2, label: '2D' }]">
+                            </OptionBar>
+                            <RangeInput input label="Temperature 1"
+                                        tooltip="Strength of the first thermal energy reservoir. It adds stochastic motion to particles."
+                                        :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature1" mt-2>
+                            </RangeInput>
+                            <RangeInput v-if="particleLife.thermalDimensions === 2" input label="Temperature 2"
+                                        tooltip="Additional independent thermal energy reservoir, enabled in 2D temperature mode."
+                                        :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature2" mt-2>
+                            </RangeInput>
+
+                            <hr border-gray-500 my-2>
                             <div flex items-center justify-between gap-2>
                                 <p underline text-gray-300>Delta Time :</p>
                                 <div flex-1>
@@ -2225,6 +2240,9 @@ export default defineComponent({
             simOptionsView.setUint32(72, mirrorWrapCount, true)
             simOptionsView.setUint32(76, CELL_SUBDIVISIONS, true)
             simOptionsView.setFloat32(80, coordinateScale, true)
+            simOptionsView.setFloat32(84, particleLife.thermalTemperature1, true)
+            simOptionsView.setFloat32(88, particleLife.thermalDimensions === 2 ? particleLife.thermalTemperature2 : 0, true)
+            simOptionsView.setUint32(92, particleLife.thermalDimensions, true)
 
             if (!simOptionsBuffer) {
                 simOptionsBuffer = device.createBuffer({
@@ -2238,7 +2256,7 @@ export default defineComponent({
                 // Skip writing numParticles during erase to avoid conflicts with GPU-side copyBufferToBuffer
                 device.queue.writeBuffer(simOptionsBuffer, 0, simOptionsData, 0, 20)
                 device.queue.writeBuffer(simOptionsBuffer, 24, simOptionsData, 24, 56)
-                device.queue.writeBuffer(simOptionsBuffer, 80, simOptionsData, 80, 4)
+                device.queue.writeBuffer(simOptionsBuffer, 80, simOptionsData, 80, 16)
             } else {
                 device.queue.writeBuffer(simOptionsBuffer, 0, simOptionsData)
             }
