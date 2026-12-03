@@ -954,7 +954,10 @@ export default defineComponent({
 
             // If no walls, set a larger grid size for better performance
             if (!isWallWrap && !isWallRepel) {
-                const requestedFactor = 16
+                // Keep the unbounded-world safety margin without allocating a huge mostly-empty grid.
+                // A factor of 16 multiplies the bin count by up to 256; factor 4 keeps a useful roaming margin
+                // while greatly reducing the per-frame prefix-sum and binning workload.
+                const requestedFactor = 4
                 const maxWorkgroups = device.limits.maxComputeWorkgroupsPerDimension
                 const maxBinCount = maxWorkgroups * 64
                 const baseBinCount = Math.ceil(SIM_WIDTH / CELL_SIZE) * Math.ceil(SIM_HEIGHT / CELL_SIZE)
