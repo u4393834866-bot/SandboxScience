@@ -3907,6 +3907,9 @@ export default defineComponent({
             frictionFactor = value
             updateDeltaTimeBuffer(manualDeltaTimeEnabled ? manualDeltaTime : smoothedDeltaTime)
         })
+        watchAndUpdateSimOptions(() => particleLife.thermalTemperature1, () => {})
+        watchAndUpdateSimOptions(() => particleLife.thermalTemperature2, () => {})
+        watchAndUpdateSimOptions(() => particleLife.thermalDimensions, () => {})
 
         watch(() => particleLife.showLiveDeltaTime, (value: boolean) => showLiveDeltaTime = value)
         watch(() => particleLife.manualDeltaTimeEnabled, (value: boolean) => {
