@@ -120,16 +120,28 @@
                             <hr border-gray-500 my-2>
                             <p underline text-gray-300 mb-1>Thermal Dimensions (experimental)</p>
                             <OptionBar name="thermalDimensionsGpu" v-model="particleLife.thermalDimensions" mb-2 :options="[
+                                { id: 0, label: '0D' },
                                 { id: 1, label: '1D' },
-                                { id: 2, label: '2D' }]">
+                                { id: 2, label: '2D' },
+                                { id: 3, label: '3D' },
+                                { id: 4, label: '4D' }]">
                             </OptionBar>
-                            <RangeInput input label="Temperature 1"
-                                        tooltip="Strength of the first thermal energy reservoir. It adds stochastic motion to particles."
+                            <p v-if="particleLife.thermalDimensions === 0" class="text-[10px] text-slate-400 mb-1">0D: no translational thermal degrees of freedom; temperature adds no random impulse.</p>
+                            <RangeInput v-if="particleLife.thermalDimensions >= 1" input label="Temperature 1"
+                                        tooltip="Thermal reservoir for the first dimension."
                                         :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature1" mt-2>
                             </RangeInput>
-                            <RangeInput v-if="particleLife.thermalDimensions === 2" input label="Temperature 2"
-                                        tooltip="Additional independent thermal energy reservoir, enabled in 2D temperature mode."
+                            <RangeInput v-if="particleLife.thermalDimensions >= 2" input label="Temperature 2"
+                                        tooltip="Thermal reservoir for the second dimension."
                                         :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature2" mt-2>
+                            </RangeInput>
+                            <RangeInput v-if="particleLife.thermalDimensions >= 3" input label="Temperature 3"
+                                        tooltip="Third thermal reservoir; in 3D it couples into both visible axes through the hidden axis projection."
+                                        :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature3" mt-2>
+                            </RangeInput>
+                            <RangeInput v-if="particleLife.thermalDimensions >= 4" input label="Temperature 4"
+                                        tooltip="Fourth thermal reservoir; in 4D it contributes through a separate orthogonal projection."
+                                        :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature4" mt-2>
                             </RangeInput>
 
                             <hr border-gray-500 my-2>
@@ -2219,7 +2231,7 @@ export default defineComponent({
             }
         }
         const updateSimOptionsBuffer = () => {
-            const simOptionsData = new ArrayBuffer(96)
+            const simOptionsData = new ArrayBuffer(112)
             const simOptionsView = new DataView(simOptionsData)
             simOptionsView.setFloat32(0, SIM_WIDTH, true)
             simOptionsView.setFloat32(4, SIM_HEIGHT, true)
@@ -2246,6 +2258,8 @@ export default defineComponent({
             simOptionsView.setFloat32(84, particleLife.thermalTemperature1, true)
             simOptionsView.setFloat32(88, particleLife.thermalDimensions === 2 ? particleLife.thermalTemperature2 : 0, true)
             simOptionsView.setUint32(92, particleLife.thermalDimensions, true)
+            simOptionsView.setFloat32(96, particleLife.thermalDimensions >= 3 ? particleLife.thermalTemperature3 : 0, true)
+            simOptionsView.setFloat32(100, particleLife.thermalDimensions >= 4 ? particleLife.thermalTemperature4 : 0, true)
 
             if (!simOptionsBuffer) {
                 simOptionsBuffer = device.createBuffer({
@@ -2259,7 +2273,7 @@ export default defineComponent({
                 // Skip writing numParticles during erase to avoid conflicts with GPU-side copyBufferToBuffer
                 device.queue.writeBuffer(simOptionsBuffer, 0, simOptionsData, 0, 20)
                 device.queue.writeBuffer(simOptionsBuffer, 24, simOptionsData, 24, 56)
-                device.queue.writeBuffer(simOptionsBuffer, 80, simOptionsData, 80, 16)
+                device.queue.writeBuffer(simOptionsBuffer, 80, simOptionsData, 80, 32)
             } else {
                 device.queue.writeBuffer(simOptionsBuffer, 0, simOptionsData)
             }
@@ -3912,6 +3926,8 @@ export default defineComponent({
         })
         watchAndUpdateSimOptions(() => particleLife.thermalTemperature1, () => {})
         watchAndUpdateSimOptions(() => particleLife.thermalTemperature2, () => {})
+        watchAndUpdateSimOptions(() => particleLife.thermalTemperature3, () => {})
+        watchAndUpdateSimOptions(() => particleLife.thermalTemperature4, () => {})
         watchAndUpdateSimOptions(() => particleLife.thermalDimensions, () => {})
 
         watch(() => particleLife.showLiveDeltaTime, (value: boolean) => showLiveDeltaTime = value)
