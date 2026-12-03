@@ -61,6 +61,9 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
     const repel = ref<number>(1) // repel force for particles that are too close to each other
     const forceFactor = ref<number>(1.0) // Adjust the overall force applied between particles (can't be 0)
     const frictionFactor = ref<number>(0.3) // Slow down the particles (0 to 1, where 0 is no friction)
+    const thermalDimensions = ref<number>(1) // Experimental thermal degrees of freedom: 1D or 2D
+    const thermalTemperature1 = ref<number>(0) // First thermal energy reservoir
+    const thermalTemperature2 = ref<number>(0) // Additional thermal energy reservoir
 
     const showLiveDeltaTime = ref<boolean>(false) // Show live Δt in the HUD (for debugging and performance monitoring)
     const manualDeltaTimeEnabled = ref<boolean>(false) // Override the automatic (framerate-independent) Δt with a fixed value
@@ -112,7 +115,7 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
         isDriftCamActive, driftCamResetOnPan, driftCamSpeed, driftCamAmplitude, driftCamZoomRange,
         isTrackerActive, isTrackerSelectionActive, isTrackerCameraActive, isTrackerIndicatorVisible, trackerCameraSmoothing,
         minRadiusRange, maxRadiusRange, currentMaxRadius,
-        repel, forceFactor, frictionFactor, useSpatialHash,
+        repel, forceFactor, frictionFactor, thermalDimensions, thermalTemperature1, thermalTemperature2, useSpatialHash,
         showLiveDeltaTime, manualDeltaTimeEnabled, manualDeltaTime,
         isBrushActive, brushes, brushRadius, brushIntensity, brushType, attractForce, repulseForce, brushDirectionalForce, showBrushCircle,
         glowSize, glowIntensity, glowSteepness, particleOpacity,
