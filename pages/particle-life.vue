@@ -229,27 +229,44 @@ export default defineComponent({
             }
         })
         // -------------------------------------------------------------------------------------------------------------
+        const withTimeout = <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
+            let timer: ReturnType<typeof setTimeout>
+            const timeout = new Promise<T>((_, reject) => {
+                timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+            })
+            return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+        }
         const checkGPUAdapter = async (): Promise<boolean> => {
+            let probeDevice: GPUDevice | undefined
             try {
                 if (!('gpu' in navigator) || !navigator.gpu?.requestAdapter) {
                     console.warn('WebGPU not available on this device/browser')
                     return false
                 }
-                const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
+                // Some browsers can leave WebGPU adapter/device requests pending forever.
+                // Never let hardware detection keep the full-screen boot overlay visible.
+                const adapter = await withTimeout(
+                    navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }),
+                    4000,
+                    'WebGPU adapter request'
+                )
                 if (!adapter) {
                     console.warn('WebGPU adapter not found')
                     return false
                 }
-                const device = await adapter.requestDevice()
-                if (!device) {
+                probeDevice = await withTimeout(adapter.requestDevice(), 4000, 'WebGPU device request')
+                if (!probeDevice) {
                     console.warn('WebGPU device not found')
                     return false
                 }
                 console.log('WebGPU is supported')
                 return true
             } catch (err) {
-                console.warn('WebGPU check failed:', err)
+                console.warn('WebGPU check failed; falling back to CPU renderer:', err)
                 return false
+            } finally {
+                // This device is only a capability probe; the renderer creates its own device.
+                probeDevice?.destroy()
             }
         }
         const selectRenderer = async (mode: 'gpu' | 'gpu3d' | 'cpu', isSwitching = false) => {
