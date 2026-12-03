@@ -162,7 +162,10 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
             ^ bitcast<u32>(particle.x)
             ^ (bitcast<u32>(particle.y) * 0x9e3779b9u)
             ^ bitcast<u32>(particle.vx + particle.vy);
-        let damping = clamp(1.0 - dt.friction * dt.friction, 0.0, 1.0);
+        // Preserve the thermostat response when friction is nonzero, but do not
+        // completely disable thermal motion at zero friction. In the frictionless
+        // limit, use a timestep-scaled random impulse so the diffusion stays finite.
+        let damping = max(1.0 - dt.friction * dt.friction, dt.deltaTime * 60.0);
         let noiseScale = sqrt(6.0 * damping);
         if (temperatureX > 0.0) {
             particle.vx += noiseScale * sqrt(temperatureX) * thermalNoise(seed);
