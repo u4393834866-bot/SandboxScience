@@ -18,7 +18,7 @@
             </div>
         </section>
         <section container>
-            <div grid gap-4 grid-cols-1 class="sm:grid-cols-3">
+            <div grid gap-4 grid-cols-1 class="sm:grid-cols-2 lg:grid-cols-4">
                 <NuxtLink to="/particle-life" bg="gray-900 hover:gray-800"
                           class="relative overflow-hidden rounded-lg border border-gray-800 shadow-lg p-6 sm:p-5 md:p-6 pt-3 sm:pt-4 md:pt-4">
                     <div flex items-center mb-2>
@@ -44,6 +44,14 @@
                             ALPHA
                         </div>
                     </div>
+                </NuxtLink>
+                <NuxtLink to="/temperature-universe" bg="gray-900 hover:gray-800"
+                          class="relative overflow-hidden rounded-lg border border-gray-800 shadow-lg p-6 sm:p-5 md:p-6 pt-3 sm:pt-4 md:pt-4">
+                    <div flex items-center mb-2>
+                        <span class="text-2xl md:text-3xl" font-bold mr-2>🌡️</span>
+                        <h3 class="text-lg md:text-xl font-semibold">Temperature Universe</h3>
+                    </div>
+                    <p class="text-sm md:text-base">Исследуй 2D/3D пространство и гипотетическую многомерную температуру.</p>
                 </NuxtLink>
                 <NuxtLink to="/hash-life" bg="gray-900 hover:gray-800"
                           class="relative overflow-hidden rounded-lg border border-gray-800 shadow-lg p-6 sm:p-5 md:p-6 pt-3 sm:pt-4 md:pt-4">
