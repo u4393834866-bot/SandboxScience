@@ -65,6 +65,24 @@ const BRUSH_DIRECTIONAL_STRENGTH = 40.0;
 @group(3) @binding(1) var<storage, read> brushTypes: BrushTypes;
 @group(3) @binding(2) var<uniform> camera: Camera;
 
+fn thermalHash(value: u32) -> u32 {
+    var x = value;
+    x = x ^ (x >> 16u);
+    x = x * 0x7feb352du;
+    x = x ^ (x >> 15u);
+    x = x * 0x846ca68bu;
+    x = x ^ (x >> 16u);
+    return x;
+}
+
+// Sum of two independent uniform values gives a cheap triangular noise
+// distribution with zero mean and variance 1/6.
+fn thermalNoise(seed: u32) -> f32 {
+    let a = f32(thermalHash(seed) & 0x00ffffffu) / 16777215.0;
+    let b = f32(thermalHash(seed ^ 0x9e3779b9u) & 0x00ffffffu) / 16777215.0;
+    return a + b - 1.0;
+}
+
 @compute @workgroup_size(64)
 fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
     if (id.x >= options.numParticles) { return; }
@@ -134,22 +152,24 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
     particle.vx *= dt.friction;
     particle.vy *= dt.friction;
 
-    // Independent stochastic kicks from the two thermal reservoirs.
-    let seed = vec3f(particle.x + particle.vx, particle.y + particle.vy, f32(id.x));
-    let randomA = fract(sin(dot(seed, vec3f(12.9898, 78.233, 37.719))) * 43758.5453);
-    let randomB = fract(sin(dot(seed + vec3f(19.19, 3.17, 7.13), vec3f(39.346, 11.135, 83.155))) * 24634.6345);
-    let amplitudeScale = sqrt(max(dt.deltaTime * 60.0, 0.0));
-    if (options.thermalTemperature1 > 0.0) {
-        let angle1 = randomA * 6.28318530718;
-        let amplitude1 = 0.03 * sqrt(options.thermalTemperature1) * amplitudeScale;
-        particle.vx += cos(angle1) * amplitude1;
-        particle.vy += sin(angle1) * amplitude1;
-    }
-    if (options.thermalDimensions > 1u && options.thermalTemperature2 > 0.0) {
-        let angle2 = randomB * 6.28318530718;
-        let amplitude2 = 0.03 * sqrt(options.thermalTemperature2) * amplitudeScale;
-        particle.vx += cos(angle2) * amplitude2;
-        particle.vy += sin(angle2) * amplitude2;
+    // Langevin thermostat: each temperature controls one velocity axis in 2D mode.
+    // In 1D mode, the single temperature is shared by both spatial axes.
+    // Keep all random work out of the default (zero-temperature) path.
+    let temperatureX = max(options.thermalTemperature1, 0.0);
+    let temperatureY = select(temperatureX, max(options.thermalTemperature2, 0.0), options.thermalDimensions > 1u);
+    if (temperatureX > 0.0 || temperatureY > 0.0) {
+        let seed = id.x
+            ^ bitcast<u32>(particle.x)
+            ^ (bitcast<u32>(particle.y) * 0x9e3779b9u)
+            ^ bitcast<u32>(particle.vx + particle.vy);
+        let damping = clamp(1.0 - dt.friction * dt.friction, 0.0, 1.0);
+        let noiseScale = sqrt(6.0 * damping);
+        if (temperatureX > 0.0) {
+            particle.vx += noiseScale * sqrt(temperatureX) * thermalNoise(seed);
+        }
+        if (temperatureY > 0.0) {
+            particle.vy += noiseScale * sqrt(temperatureY) * thermalNoise(seed ^ 0x68bc21ebu);
+        }
     }
 
     particle.x += particle.vx * dt.deltaTime * options.coordinateScale;
