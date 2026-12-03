@@ -134,20 +134,22 @@ fn particleAdvance(@builtin(global_invocation_id) id : vec3u) {
     particle.vx *= dt.friction;
     particle.vy *= dt.friction;
 
-    // Experimental thermal reservoirs. Each reservoir contributes stochastic
-    // kinetic motion; 2D mode enables the second independent reservoir.
-    let thermalEnergy = options.thermalTemperature1;
-    if (options.thermalDimensions > 1u) {
-        thermalEnergy += options.thermalTemperature2;
+    // Independent stochastic kicks from the two thermal reservoirs.
+    let seed = vec3f(particle.x + particle.vx, particle.y + particle.vy, f32(id.x));
+    let randomA = fract(sin(dot(seed, vec3f(12.9898, 78.233, 37.719))) * 43758.5453);
+    let randomB = fract(sin(dot(seed + vec3f(19.19, 3.17, 7.13), vec3f(39.346, 11.135, 83.155))) * 24634.6345);
+    let amplitudeScale = sqrt(max(dt.deltaTime * 60.0, 0.0));
+    if (options.thermalTemperature1 > 0.0) {
+        let angle1 = randomA * 6.28318530718;
+        let amplitude1 = 0.03 * sqrt(options.thermalTemperature1) * amplitudeScale;
+        particle.vx += cos(angle1) * amplitude1;
+        particle.vy += sin(angle1) * amplitude1;
     }
-    if (thermalEnergy > 0.0) {
-        let seed = vec3f(particle.x + particle.vx, particle.y + particle.vy, f32(id.x));
-        let randomA = fract(sin(dot(seed, vec3f(12.9898, 78.233, 37.719))) * 43758.5453);
-        let randomB = fract(sin(dot(seed + vec3f(19.19, 3.17, 7.13), vec3f(39.346, 11.135, 83.155))) * 24634.6345);
-        let angle = randomA * 6.28318530718;
-        let amplitude = 0.03 * sqrt(thermalEnergy) * sqrt(max(dt.deltaTime * 60.0, 0.0));
-        particle.vx += cos(angle) * amplitude;
-        particle.vy += sin(angle) * amplitude;
+    if (options.thermalDimensions > 1u && options.thermalTemperature2 > 0.0) {
+        let angle2 = randomB * 6.28318530718;
+        let amplitude2 = 0.03 * sqrt(options.thermalTemperature2) * amplitudeScale;
+        particle.vx += cos(angle2) * amplitude2;
+        particle.vy += sin(angle2) * amplitude2;
     }
 
     particle.x += particle.vx * dt.deltaTime * options.coordinateScale;
