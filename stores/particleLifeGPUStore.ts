@@ -61,9 +61,11 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
     const repel = ref<number>(1) // repel force for particles that are too close to each other
     const forceFactor = ref<number>(1.0) // Adjust the overall force applied between particles (can't be 0)
     const frictionFactor = ref<number>(0.3) // Slow down the particles (0 to 1, where 0 is no friction)
-    const thermalDimensions = ref<number>(1) // Experimental thermal degrees of freedom: 1D or 2D
+    const thermalDimensions = ref<number>(1) // Thermal model dimensionality: 0D through 4D
     const thermalTemperature1 = ref<number>(0) // First thermal energy reservoir
-    const thermalTemperature2 = ref<number>(0) // Additional thermal energy reservoir
+    const thermalTemperature2 = ref<number>(0) // Second thermal energy reservoir
+    const thermalTemperature3 = ref<number>(0) // Third thermal energy reservoir
+    const thermalTemperature4 = ref<number>(0) // Fourth thermal energy reservoir
 
     const showLiveDeltaTime = ref<boolean>(false) // Show live Δt in the HUD (for debugging and performance monitoring)
     const manualDeltaTimeEnabled = ref<boolean>(false) // Override the automatic (framerate-independent) Δt with a fixed value
@@ -115,7 +117,7 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
         isDriftCamActive, driftCamResetOnPan, driftCamSpeed, driftCamAmplitude, driftCamZoomRange,
         isTrackerActive, isTrackerSelectionActive, isTrackerCameraActive, isTrackerIndicatorVisible, trackerCameraSmoothing,
         minRadiusRange, maxRadiusRange, currentMaxRadius,
-        repel, forceFactor, frictionFactor, thermalDimensions, thermalTemperature1, thermalTemperature2, useSpatialHash,
+        repel, forceFactor, frictionFactor, thermalDimensions, thermalTemperature1, thermalTemperature2, thermalTemperature3, thermalTemperature4, useSpatialHash,
         showLiveDeltaTime, manualDeltaTimeEnabled, manualDeltaTime,
         isBrushActive, brushes, brushRadius, brushIntensity, brushType, attractForce, repulseForce, brushDirectionalForce, showBrushCircle,
         glowSize, glowIntensity, glowSteepness, particleOpacity,
