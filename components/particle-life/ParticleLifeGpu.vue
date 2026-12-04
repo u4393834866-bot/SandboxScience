@@ -126,23 +126,26 @@
                                 { id: 3, label: '3D' },
                                 { id: 4, label: '4D' }]">
                             </OptionBar>
-                            <p v-if="particleLife.thermalDimensions === 0" class="text-[10px] text-slate-400 mb-1">0D: no translational thermal degrees of freedom; temperature adds no random impulse.</p>
+                            <p v-if="particleLife.thermalDimensions === 0" class="text-[10px] text-slate-400 mb-1">0D: thermal exchange and heating are disabled.</p>
                             <RangeInput v-if="particleLife.thermalDimensions >= 1" input label="Temperature 1"
-                                        tooltip="Thermal reservoir for the first dimension."
+                                        tooltip="Initial temperature of the first independent thermal degree of freedom."
                                         :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature1" mt-2>
                             </RangeInput>
                             <RangeInput v-if="particleLife.thermalDimensions >= 2" input label="Temperature 2"
-                                        tooltip="Thermal reservoir for the second dimension."
+                                        tooltip="Initial temperature of the second independent thermal degree of freedom."
                                         :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature2" mt-2>
                             </RangeInput>
                             <RangeInput v-if="particleLife.thermalDimensions >= 3" input label="Temperature 3"
-                                        tooltip="Third thermal reservoir; in 3D it couples into both visible axes through the hidden axis projection."
+                                        tooltip="Initial temperature of the third independent thermal degree of freedom."
                                         :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature3" mt-2>
                             </RangeInput>
                             <RangeInput v-if="particleLife.thermalDimensions >= 4" input label="Temperature 4"
-                                        tooltip="Fourth thermal reservoir; in 4D it contributes through a separate orthogonal projection."
+                                        tooltip="Initial temperature of the fourth independent thermal degree of freedom."
                                         :min="0" :max="5" :step="0.01" v-model="particleLife.thermalTemperature4" mt-2>
                             </RangeInput>
+                            <RangeInput v-if="particleLife.thermalDimensions > 0" input label="Local heat exchange speed" tooltip="Controls heat equalization between nearby particles and between active thermal dimensions." :min="0" :max="100" :step="1" v-model="particleLife.thermalExchangeRate" mt-2>
+                            </RangeInput>
+                            <p v-if="particleLife.thermalDimensions > 0" class="text-[10px] text-slate-400 mt-1">Nearby particles exchange heat. Dense packing and compressive contact generate thermal energy.</p>
 
                             <hr border-gray-500 my-2>
                             <div flex items-center justify-between gap-2>
@@ -677,6 +680,10 @@ export default defineComponent({
         let binOffsetTempBuffer: GPUBuffer | undefined
         let particleBuffer: GPUBuffer | undefined
         let particleTempBuffer: GPUBuffer | undefined
+        let thermalBuffer: GPUBuffer | undefined
+        let thermalTempBuffer: GPUBuffer | undefined
+        let thermalCompactBuffer: GPUBuffer | undefined
+        let pendingThermalParticles: Float32Array | undefined
         let binPrefixSumStepSizeBuffer: GPUBuffer | undefined
 
         let offscreenTexture: GPUTexture | undefined
@@ -1501,6 +1508,7 @@ export default defineComponent({
 
             if (!useSpatialHash) {
                 encoder.copyBufferToBuffer(particleBuffer!, 0, particleTempBuffer!, 0, particleBuffer!.size)
+                encoder.copyBufferToBuffer(thermalBuffer!, 0, thermalTempBuffer!, 0, thermalBuffer!.size)
             }
             if (useSpatialHash) computeBinning(encoder)
             else computeBruteForce(encoder)
@@ -2074,6 +2082,8 @@ export default defineComponent({
             trajectorySnapshot = new Float32Array(0)
             trajectoryReadbackPending = false;
             if (particleTempBuffer) particleTempBuffer?.destroy(); particleTempBuffer = undefined;
+            thermalBuffer?.destroy(); thermalBuffer = undefined;
+            thermalTempBuffer?.destroy(); thermalTempBuffer = undefined;
 
             particleBuffer = device.createBuffer({
                 size: NUM_PARTICLES * 20,
@@ -2088,6 +2098,28 @@ export default defineComponent({
                 size: particleBuffer.size,
                 usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
             })
+            thermalBuffer = device.createBuffer({
+                size: NUM_PARTICLES * 16,
+                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+                mappedAtCreation: true,
+            })
+            const initialThermal = pendingThermalParticles ?? new Float32Array(NUM_PARTICLES * 4)
+            if (!pendingThermalParticles) {
+                for (let i = 0; i < NUM_PARTICLES; i++) {
+                    const o = i * 4
+                    initialThermal[o] = particleLife.thermalTemperature1
+                    initialThermal[o + 1] = particleLife.thermalTemperature2
+                    initialThermal[o + 2] = particleLife.thermalTemperature3
+                    initialThermal[o + 3] = particleLife.thermalTemperature4
+                }
+            }
+            new Float32Array(thermalBuffer.getMappedRange()).set(initialThermal)
+            thermalBuffer.unmap()
+            pendingThermalParticles = undefined
+            thermalTempBuffer = device.createBuffer({
+                size: NUM_PARTICLES * 16,
+                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+            })
             trajectoryReadbackBuffer = device.createBuffer({
                 size: particleBuffer.size,
                 usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
@@ -2096,12 +2128,17 @@ export default defineComponent({
         const updateEraseCompactBuffers = () => {
             if (particleKeepFlagsBuffer) particleKeepFlagsBuffer.destroy(); particleKeepFlagsBuffer = undefined
             if (particleCompactBuffer) particleCompactBuffer.destroy(); particleCompactBuffer = undefined
+            if (thermalCompactBuffer) thermalCompactBuffer.destroy(); thermalCompactBuffer = undefined
             particleKeepFlagsBuffer = device.createBuffer({
                 size: NUM_PARTICLES * 4,
                 usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
             })
             particleCompactBuffer = device.createBuffer({
                 size: NUM_PARTICLES * 5 * 4,
+                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+            })
+            thermalCompactBuffer = device.createBuffer({
+                size: NUM_PARTICLES * 16,
                 usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
             })
         }
@@ -2256,10 +2293,11 @@ export default defineComponent({
             simOptionsView.setUint32(76, CELL_SUBDIVISIONS, true)
             simOptionsView.setFloat32(80, coordinateScale, true)
             simOptionsView.setFloat32(84, particleLife.thermalTemperature1, true)
-            simOptionsView.setFloat32(88, particleLife.thermalDimensions === 2 ? particleLife.thermalTemperature2 : 0, true)
+            simOptionsView.setFloat32(88, particleLife.thermalTemperature2, true)
             simOptionsView.setUint32(92, particleLife.thermalDimensions, true)
-            simOptionsView.setFloat32(96, particleLife.thermalDimensions >= 3 ? particleLife.thermalTemperature3 : 0, true)
-            simOptionsView.setFloat32(100, particleLife.thermalDimensions >= 4 ? particleLife.thermalTemperature4 : 0, true)
+            simOptionsView.setFloat32(96, particleLife.thermalTemperature3, true)
+            simOptionsView.setFloat32(100, particleLife.thermalTemperature4, true)
+            simOptionsView.setFloat32(104, particleLife.thermalExchangeRate / 100, true)
 
             if (!simOptionsBuffer) {
                 simOptionsBuffer = device.createBuffer({
@@ -2487,6 +2525,8 @@ export default defineComponent({
                     { binding: 1, resource: { buffer: particleTempBuffer! } },
                     { binding: 2, resource: { buffer: binOffsetBuffer! } },
                     { binding: 3, resource: { buffer: binOffsetTempBuffer! } },
+                    { binding: 4, resource: { buffer: thermalBuffer! } },
+                    { binding: 5, resource: { buffer: thermalTempBuffer! } },
                 ],
             })
             particleComputeForcesBindGroup = device.createBindGroup({
@@ -2496,6 +2536,8 @@ export default defineComponent({
                     { binding: 1, resource: { buffer: particleBuffer! } },
                     { binding: 2, resource: { buffer: binOffsetBuffer! } },
                     { binding: 3, resource: { buffer: interactionMatrixBuffer! } },
+                    { binding: 4, resource: { buffer: thermalTempBuffer! } },
+                    { binding: 5, resource: { buffer: thermalBuffer! } },
                 ],
             })
             bruteForceBindGroup = device.createBindGroup({
@@ -2504,6 +2546,8 @@ export default defineComponent({
                     { binding: 0, resource: { buffer: particleTempBuffer! } },
                     { binding: 1, resource: { buffer: particleBuffer! } },
                     { binding: 2, resource: { buffer: interactionMatrixBuffer! } },
+                    { binding: 3, resource: { buffer: thermalTempBuffer! } },
+                    { binding: 4, resource: { buffer: thermalBuffer! } },
                 ],
             })
             trackerComputeBindGroup = device.createBindGroup({
@@ -2533,6 +2577,8 @@ export default defineComponent({
                     { binding: 1, resource: { buffer: particleCompactBuffer! } },
                     { binding: 2, resource: { buffer: particleKeepFlagsBuffer! } },
                     { binding: 3, resource: { buffer: newParticleCountBuffer! } },
+                    { binding: 4, resource: { buffer: thermalBuffer! } },
+                    { binding: 5, resource: { buffer: thermalCompactBuffer! } },
                 ],
             })
         }
@@ -2561,6 +2607,7 @@ export default defineComponent({
                 layout: particleDrawBindGroupLayout,
                 entries: [
                     { binding: 0, resource: { buffer: particleBuffer! } },
+                    { binding: 1, resource: { buffer: thermalBuffer! } },
                 ],
             })
         }
@@ -2598,6 +2645,8 @@ export default defineComponent({
                     { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleTempBuffer
                     { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // binOffsetBuffer
                     { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // binOffsetTempBuffer
+                    { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // thermal source
+                    { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // thermal destination
                 ],
             })
             particleComputeForcesBindGroupLayout = device.createBindGroupLayout({
@@ -2606,6 +2655,8 @@ export default defineComponent({
                     { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleBuffer
                     { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // binOffsetBuffer
                     { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // interactionMatrixBuffer
+                    { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // thermal source
+                    { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // thermal destination
                 ],
             })
             bruteForceBindGroupLayout = device.createBindGroupLayout({
@@ -2613,6 +2664,8 @@ export default defineComponent({
                     { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // particleTempBuffer
                     { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleBuffer
                     { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // interactionMatrixBuffer
+                    { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // thermal source
+                    { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // thermal destination
                 ],
             })
             simOptionsBindGroupLayout = device.createBindGroupLayout({
@@ -2670,12 +2723,15 @@ export default defineComponent({
                     { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // oldParticleBuffer
                     { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },         // newParticleBuffer
                     { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // particleKeepFlags
-                    { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }          // newParticleCount
+                    { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },         // newParticleCount
+                    { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }, // old thermal values
+                    { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }          // compact thermal values
                 ]
             })
             particleDrawBindGroupLayout = device.createBindGroupLayout({
                 entries: [
                     { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // particleBuffer
+                    { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, // thermalBuffer
                 ],
             })
             renderBrushCircleBindGroupLayout = device.createBindGroupLayout({
@@ -3242,12 +3298,29 @@ export default defineComponent({
                     size: newNumParticles * 20,
                     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
                 })
+                const oldThermalBuffer = thermalBuffer!
+                const newThermalBuffer = device.createBuffer({
+                    size: newNumParticles * 16,
+                    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+                    mappedAtCreation: true,
+                })
+                const newThermalData = new Float32Array(newThermalBuffer.getMappedRange())
+                for (let i = oldNumParticles; i < newNumParticles; i++) {
+                    const o = i * 4
+                    newThermalData[o] = particleLife.thermalTemperature1
+                    newThermalData[o + 1] = particleLife.thermalTemperature2
+                    newThermalData[o + 2] = particleLife.thermalTemperature3
+                    newThermalData[o + 3] = particleLife.thermalTemperature4
+                }
+                newThermalBuffer.unmap()
 
                 const encoder = device.createCommandEncoder({ label: 'Draw Brush Encoder' })
                 encoder.copyBufferToBuffer(particleBuffer!, 0, newParticleBuffer, 0, oldNumParticles * 20)
+                encoder.copyBufferToBuffer(oldThermalBuffer, 0, newThermalBuffer, 0, oldNumParticles * 16)
 
                 const oldParticleBuffer = particleBuffer
                 particleBuffer = newParticleBuffer
+                thermalBuffer = newThermalBuffer
 
                 updateDrawBindGroup()
 
@@ -3262,6 +3335,9 @@ export default defineComponent({
                 device.queue.submit([encoder.finish()])
 
                 oldParticleBuffer?.destroy()
+                oldThermalBuffer.destroy()
+                thermalTempBuffer?.destroy()
+                thermalTempBuffer = device.createBuffer({ size: newNumParticles * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST })
 
                 NUM_PARTICLES = newNumParticles
                 particleLife.numParticles = newNumParticles
@@ -3311,6 +3387,7 @@ export default defineComponent({
 
                 // Copy compacted particles back to particleBuffer (full old size)
                 encoder.copyBufferToBuffer(particleCompactBuffer!, 0, particleBuffer!, 0, NUM_PARTICLES * 20)
+                encoder.copyBufferToBuffer(thermalCompactBuffer!, 0, thermalBuffer!, 0, NUM_PARTICLES * 16)
                 // Update GPU-side numParticles from the atomic counter (no CPU readback needed)
                 encoder.copyBufferToBuffer(newParticleCountBuffer!, 0, simOptionsBuffer!, 20, 4)
 
@@ -3338,6 +3415,7 @@ export default defineComponent({
 
                 if (newCount < NUM_PARTICLES) {
                     const oldParticleBuffer = particleBuffer
+                    const oldThermalBuffer = thermalBuffer
 
                     NUM_PARTICLES = newCount
                     particleLife.numParticles = newCount
@@ -3346,16 +3424,27 @@ export default defineComponent({
                         size: newCount * 20,
                         usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC | GPUBufferUsage.STORAGE,
                     })
+                    thermalBuffer = device.createBuffer({
+                        size: newCount * 16,
+                        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+                    })
 
                     const copyEncoder = device.createCommandEncoder({ label: 'Copy to Resized Buffer' })
                     copyEncoder.copyBufferToBuffer(oldParticleBuffer!, 0, particleBuffer!, 0, newCount * 20)
+                    copyEncoder.copyBufferToBuffer(oldThermalBuffer!, 0, thermalBuffer!, 0, newCount * 16)
                     device.queue.submit([copyEncoder.finish()])
                     oldParticleBuffer?.destroy()
+                    oldThermalBuffer?.destroy()
 
                     if (particleTempBuffer) particleTempBuffer.destroy(); particleTempBuffer = undefined;
                     particleTempBuffer = device.createBuffer({
                         size: particleBuffer.size,
                         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+                    })
+                    if (thermalTempBuffer) thermalTempBuffer.destroy(); thermalTempBuffer = undefined;
+                    thermalTempBuffer = device.createBuffer({
+                        size: thermalBuffer.size,
+                        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
                     })
 
                     updateSimOptionsBuffer()
@@ -3388,11 +3477,20 @@ export default defineComponent({
                 const oldCount = NUM_PARTICLES
                 const oldParticlesData = await readBufferFromGPU(particleBuffer!, oldCount * 5 * 4)
                 const oldParticles = new Float32Array(oldParticlesData)
+                const oldThermalData = await readBufferFromGPU(thermalBuffer!, oldCount * 4 * 4)
+                const oldThermal = new Float32Array(oldThermalData)
                 initialParticles = new Float32Array(newCount * 5)
+                pendingThermalParticles = new Float32Array(newCount * 4)
 
                 if (newCount > oldCount) { // If increasing the number of particles
                     initialParticles.set(oldParticles)
+                    pendingThermalParticles.set(oldThermal)
                     for (let i = oldCount; i < newCount; i++) {
+                        const t = i * 4
+                        pendingThermalParticles[t] = particleLife.thermalTemperature1
+                        pendingThermalParticles[t + 1] = particleLife.thermalTemperature2
+                        pendingThermalParticles[t + 2] = particleLife.thermalTemperature3
+                        pendingThermalParticles[t + 3] = particleLife.thermalTemperature4
                         const baseIndex = i * 5
                         initialParticles[baseIndex]     = Math.random() * SIM_WIDTH  // x
                         initialParticles[baseIndex + 1] = Math.random() * SIM_HEIGHT // y
@@ -3400,6 +3498,7 @@ export default defineComponent({
                     }
                 } else { // If decreasing the number of particles
                     initialParticles.set(oldParticles.subarray(0, newCount * 5))
+                    pendingThermalParticles.set(oldThermal.subarray(0, newCount * 4))
                     for (let i = newCount; i < oldCount; i++) {
                         const j = Math.floor(Math.random() * (i + 1))
                         if (j < newCount) {
@@ -3410,6 +3509,7 @@ export default defineComponent({
                             initialParticles[newIndex + 2] = oldParticles[oldStartIndex + 2] // vx
                             initialParticles[newIndex + 3] = oldParticles[oldStartIndex + 3] // vy
                             initialParticles[newIndex + 4] = oldParticles[oldStartIndex + 4] // type
+                            pendingThermalParticles.set(oldThermal.subarray(i * 4, i * 4 + 4), j * 4)
                         }
                     }
                 }
@@ -3929,6 +4029,7 @@ export default defineComponent({
         watchAndUpdateSimOptions(() => particleLife.thermalTemperature3, () => {})
         watchAndUpdateSimOptions(() => particleLife.thermalTemperature4, () => {})
         watchAndUpdateSimOptions(() => particleLife.thermalDimensions, () => {})
+        watchAndUpdateSimOptions(() => particleLife.thermalExchangeRate, () => {})
 
         watch(() => particleLife.showLiveDeltaTime, (value: boolean) => showLiveDeltaTime = value)
         watch(() => particleLife.manualDeltaTimeEnabled, (value: boolean) => {
@@ -4044,6 +4145,8 @@ export default defineComponent({
             particleNextIndicesBuffer?.destroy(); particleNextIndicesBuffer = undefined;
             particleBuffer?.destroy(); particleBuffer = undefined;
             particleTempBuffer?.destroy(); particleTempBuffer = undefined;
+            thermalBuffer?.destroy(); thermalBuffer = undefined;
+            thermalTempBuffer?.destroy(); thermalTempBuffer = undefined;
             trajectoryReadbackBuffer?.destroy(); trajectoryReadbackBuffer = undefined;
             binOffsetBuffer?.destroy(); binOffsetBuffer = undefined;
             binOffsetTempBuffer?.destroy(); binOffsetTempBuffer = undefined;
@@ -4053,6 +4156,7 @@ export default defineComponent({
             newParticleCountBuffer?.destroy(); newParticleCountBuffer = undefined;
             newParticleCountReadBuffer?.destroy(); newParticleCountReadBuffer = undefined;
             particleCompactBuffer?.destroy(); particleCompactBuffer = undefined;
+            thermalCompactBuffer?.destroy(); thermalCompactBuffer = undefined;
             
             trackerStateBuffer?.destroy(); trackerStateBuffer = undefined;
             trackerLevelsBuffer?.destroy(); trackerLevelsBuffer = undefined;
