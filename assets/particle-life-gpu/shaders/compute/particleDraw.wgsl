@@ -18,6 +18,14 @@ struct SimOptions {
     gridOffsetX: u32,
     gridOffsetY: u32,
     mirrorWrapCount: u32,
+    cellSubdivisions: u32,
+    coordinateScale: f32,
+    thermalTemperature1: f32,
+    thermalTemperature2: f32,
+    thermalDimensions: u32,
+    thermalTemperature3: f32,
+    thermalTemperature4: f32,
+    thermalExchangeRate: f32,
 };
 struct Particle {
     x : f32,
@@ -57,6 +65,7 @@ fn randomFloat(seed: ptr<function, u32>) -> f32 {
 }
 
 @group(0) @binding(0) var<storage, read_write> particleBuffer: array<Particle>;
+@group(0) @binding(1) var<storage, read_write> thermalBuffer: array<vec4f>;
 @group(1) @binding(0) var<uniform> simOptions: SimOptions;
 @group(2) @binding(0) var<uniform> brushOptions: BrushOptions;
 @group(2) @binding(1) var<storage, read> brushTypes: BrushTypes;
@@ -91,4 +100,5 @@ fn drawParticles(@builtin(global_invocation_id) global_id: vec3<u32>) {
     }
 
     particleBuffer[index] = Particle(posX, posY, 0.0, 0.0, particleType);
+    thermalBuffer[index] = vec4f(max(simOptions.thermalTemperature1, 0.0), max(simOptions.thermalTemperature2, 0.0), max(simOptions.thermalTemperature3, 0.0), max(simOptions.thermalTemperature4, 0.0));
 }

@@ -55,6 +55,8 @@ fn getBinInfo(position: vec2f, options: SimOptions) -> BinInfo {
 @group(0) @binding(1) var<storage, read_write> destination : array<Particle>;
 @group(0) @binding(2) var<storage, read> binOffset : array<u32>;
 @group(0) @binding(3) var<storage, read_write> binSize : array<atomic<u32>>;
+@group(0) @binding(4) var<storage, read> thermalSource : array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> thermalDestination : array<vec4f>;
 
 @group(1) @binding(0) var<uniform> options: SimOptions;
 
@@ -72,4 +74,5 @@ fn sortParticles(@builtin(global_invocation_id) id : vec3u) {
     let binIndex = getBinInfo(vec2f(particle.x, particle.y), options).binIndex;
     let newParticleIndex = binOffset[binIndex] + atomicAdd(&binSize[binIndex], 1u);
     destination[newParticleIndex] = particle;
+    thermalDestination[newParticleIndex] = thermalSource[id.x];
 }

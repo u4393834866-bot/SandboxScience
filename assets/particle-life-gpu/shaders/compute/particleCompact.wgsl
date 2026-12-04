@@ -31,6 +31,8 @@ struct Particle {
 @group(0) @binding(1) var<storage, read_write> newParticleBuffer: array<Particle>;
 @group(0) @binding(2) var<storage, read> particleKeepFlags: array<u32>;
 @group(0) @binding(3) var<storage, read_write> newParticleCount: atomic<u32>;
+@group(0) @binding(4) var<storage, read> oldThermalBuffer: array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> newThermalBuffer: array<vec4f>;
 @group(1) @binding(0) var<uniform> simOptions: SimOptions;
 
 @compute @workgroup_size(64)
@@ -46,5 +48,6 @@ fn compactParticles(@builtin(global_invocation_id) global_id: vec3<u32>) {
     if (keepFlag == 1u) {
         let newIndex = atomicAdd(&newParticleCount, 1u);
         newParticleBuffer[newIndex] = particle;
+        newThermalBuffer[newIndex] = oldThermalBuffer[index];
     }
 }

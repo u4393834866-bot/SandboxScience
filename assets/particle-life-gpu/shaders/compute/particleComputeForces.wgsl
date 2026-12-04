@@ -21,6 +21,13 @@ struct SimOptions {
     gridOffsetY: u32,
     mirrorWrapCount: u32,
     cellSubdivisions: u32,
+    coordinateScale: f32,
+    thermalTemperature1: f32,
+    thermalTemperature2: f32,
+    thermalDimensions: u32,
+    thermalTemperature3: f32,
+    thermalTemperature4: f32,
+    thermalExchangeRate: f32,
 };
 struct Particle {
     x : f32,
@@ -62,6 +69,8 @@ fn get_interaction(index: u32) -> vec3<f32> {
 @group(0) @binding(1) var<storage, read_write> particlesDestination : array<Particle>;
 @group(0) @binding(2) var<storage, read> binOffset : array<u32>;
 @group(0) @binding(3) var<storage, read> interactions: InteractionMatrix;
+@group(0) @binding(4) var<storage, read> thermalSource: array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> thermalDestination: array<vec4f>;
 
 @group(1) @binding(0) var<uniform> options : SimOptions;
 @group(2) @binding(0) var<uniform> deltaTime : f32;
@@ -94,6 +103,11 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
     }
 
     var totalForce = vec2f(0.0, 0.0);
+    let ownTemperature = thermalSource[id.x];
+    var thermalFlux = vec4f(0.0);
+    var thermalWeightSum = 0.0;
+    var crowding = 0.0;
+    var compressionHeat = 0.0;
     let particlePosition = vec2f(particle.x, particle.y);
 
     for (var binX = binXMin; binX <= binXMax; binX += 1) {
@@ -151,6 +165,20 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
                         force = fma(-slope, abs(dist - mid), rule);
                     }
 
+                    let heatRadius = max(options.particleSize * 2.0, minR);
+                    if (dist < heatRadius) {
+                        let heatWeight = 1.0 - dist / heatRadius;
+                        let weight = heatWeight * heatWeight;
+                        thermalFlux += (thermalSource[j] - ownTemperature) * weight;
+                        thermalWeightSum += weight;
+                        crowding += weight;
+                    }
+                    if (dist < minR && force < 0.0) {
+                        let relativeVelocity = vec2f(other.vx - particle.vx, other.vy - particle.vy);
+                        let closingSpeed = max(0.0, -dot(relativeVelocity, r * invDist));
+                        compressionHeat += closingSpeed * closingSpeed * max(options.frictionFactor, 0.0);
+                    }
+
                     let scaledForce = force * invDist;
                     totalForce.x = fma(r.x, scaledForce, totalForce.x);
                     totalForce.y = fma(r.y, scaledForce, totalForce.y);
@@ -164,6 +192,34 @@ fn computeForces(@builtin(global_invocation_id) id : vec3u) {
     particle.vy = fma(totalForce.y, forceFactor, particle.vy);
 
     particlesDestination[id.x] = particle;
+
+    var nextTemperature = ownTemperature;
+    let dimensions = min(options.thermalDimensions, 4u);
+    if (dimensions > 0u) {
+        var dimensionMean = ownTemperature.x;
+        if (dimensions >= 2u) { dimensionMean += ownTemperature.y; }
+        if (dimensions >= 3u) { dimensionMean += ownTemperature.z; }
+        if (dimensions >= 4u) { dimensionMean += ownTemperature.w; }
+        dimensionMean /= f32(dimensions);
+        let dimensionMix = min(max(options.thermalExchangeRate, 0.0) * deltaTime * 60.0, 0.25);
+        if (dimensions >= 1u) { nextTemperature.x += (dimensionMean - nextTemperature.x) * dimensionMix; }
+        if (dimensions >= 2u) { nextTemperature.y += (dimensionMean - nextTemperature.y) * dimensionMix; }
+        if (dimensions >= 3u) { nextTemperature.z += (dimensionMean - nextTemperature.z) * dimensionMix; }
+        if (dimensions >= 4u) { nextTemperature.w += (dimensionMean - nextTemperature.w) * dimensionMix; }
+        let safeWeight = max(thermalWeightSum, 1.0);
+        // Pairwise heat flux is symmetric; the limiter keeps dense clusters stable.
+        let exchangeStep = min(max(options.thermalExchangeRate, 0.0) * deltaTime * 60.0, 0.25 / safeWeight);
+        nextTemperature += thermalFlux * exchangeStep;
+
+        let densityHeating = max(crowding - 1.0, 0.0) * 0.02 * deltaTime * 60.0;
+        let pressureHeating = compressionHeat * 0.0001 * deltaTime * 60.0;
+        let heatPerDimension = (densityHeating + pressureHeating) / f32(dimensions);
+        if (dimensions >= 1u) { nextTemperature.x = max(0.0, nextTemperature.x + heatPerDimension); }
+        if (dimensions >= 2u) { nextTemperature.y = max(0.0, nextTemperature.y + heatPerDimension); }
+        if (dimensions >= 3u) { nextTemperature.z = max(0.0, nextTemperature.z + heatPerDimension); }
+        if (dimensions >= 4u) { nextTemperature.w = max(0.0, nextTemperature.w + heatPerDimension); }
+    }
+    thermalDestination[id.x] = nextTemperature;
 }
 
 //@compute @workgroup_size(64)
