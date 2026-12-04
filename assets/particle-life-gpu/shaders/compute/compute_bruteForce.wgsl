@@ -29,6 +29,7 @@ struct SimOptions {
     thermalTemperature3: f32,
     thermalTemperature4: f32,
     thermalExchangeRate: f32,
+    thermalPressureStrength: f32,
 };
 struct Particle {
     x : f32,
@@ -100,6 +101,15 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 thermalFlux += (thermalSource[j] - ownTemperature) * weight;
                 thermalWeightSum += weight;
                 crowding += weight;
+                if (options.thermalDimensions > 0u) {
+                    var pairTemperature = ownTemperature.x + thermalSource[j].x;
+                    if (options.thermalDimensions >= 2u) { pairTemperature += ownTemperature.y + thermalSource[j].y; }
+                    if (options.thermalDimensions >= 3u) { pairTemperature += ownTemperature.z + thermalSource[j].z; }
+                    if (options.thermalDimensions >= 4u) { pairTemperature += ownTemperature.w + thermalSource[j].w; }
+                    let meanPairTemperature = pairTemperature / (2.0 * f32(min(options.thermalDimensions, 4u)));
+                    let thermalPressure = -options.thermalPressureStrength * meanPairTemperature * weight;
+                    velocitySum += vec2<f32>(dx, dy) * (thermalPressure / dist);
+                }
             }
             let rule = params.x;
             var force = 0.0;

@@ -145,6 +145,8 @@
                             </RangeInput>
                             <RangeInput v-if="particleLife.thermalDimensions > 0" input label="Local heat exchange speed" tooltip="Controls heat equalization between nearby particles and between active thermal dimensions." :min="0" :max="100" :step="1" v-model="particleLife.thermalExchangeRate" mt-2>
                             </RangeInput>
+                            <RangeInput v-if="particleLife.thermalDimensions > 0" input label="Thermal pressure" tooltip="Turns local thermal energy into isotropic repulsion between close particles; it does not add random X/Y impulses." :min="0" :max="2" :step="0.01" v-model="particleLife.thermalPressureStrength" mt-2>
+                            </RangeInput>
                             <p v-if="particleLife.thermalDimensions > 0" class="text-[10px] text-slate-400 mt-1">Nearby particles exchange heat. Dense packing and compressive contact generate thermal energy.</p>
 
                             <hr border-gray-500 my-2>
@@ -2298,6 +2300,7 @@ export default defineComponent({
             simOptionsView.setFloat32(96, particleLife.thermalTemperature3, true)
             simOptionsView.setFloat32(100, particleLife.thermalTemperature4, true)
             simOptionsView.setFloat32(104, particleLife.thermalExchangeRate / 100, true)
+            simOptionsView.setFloat32(108, particleLife.thermalPressureStrength, true)
 
             if (!simOptionsBuffer) {
                 simOptionsBuffer = device.createBuffer({
@@ -4030,6 +4033,7 @@ export default defineComponent({
         watchAndUpdateSimOptions(() => particleLife.thermalTemperature4, () => {})
         watchAndUpdateSimOptions(() => particleLife.thermalDimensions, () => {})
         watchAndUpdateSimOptions(() => particleLife.thermalExchangeRate, () => {})
+        watchAndUpdateSimOptions(() => particleLife.thermalPressureStrength, () => {})
 
         watch(() => particleLife.showLiveDeltaTime, (value: boolean) => showLiveDeltaTime = value)
         watch(() => particleLife.manualDeltaTimeEnabled, (value: boolean) => {

@@ -67,6 +67,7 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
     const thermalTemperature3 = ref<number>(0) // Third thermal energy reservoir
     const thermalTemperature4 = ref<number>(0) // Initial temperature for thermal degree of freedom 4
     const thermalExchangeRate = ref<number>(35) // Local heat exchange speed (0-100)
+    const thermalPressureStrength = ref<number>(0.25) // Thermal expansion pressure coupling
 
     const showLiveDeltaTime = ref<boolean>(false) // Show live Δt in the HUD (for debugging and performance monitoring)
     const manualDeltaTimeEnabled = ref<boolean>(false) // Override the automatic (framerate-independent) Δt with a fixed value
@@ -118,7 +119,7 @@ export const useParticleLifeGPUStore = defineStore('particleLifeGPU', () => {
         isDriftCamActive, driftCamResetOnPan, driftCamSpeed, driftCamAmplitude, driftCamZoomRange,
         isTrackerActive, isTrackerSelectionActive, isTrackerCameraActive, isTrackerIndicatorVisible, trackerCameraSmoothing,
         minRadiusRange, maxRadiusRange, currentMaxRadius,
-        repel, forceFactor, frictionFactor, thermalDimensions, thermalTemperature1, thermalTemperature2, thermalTemperature3, thermalTemperature4, thermalExchangeRate, useSpatialHash,
+        repel, forceFactor, frictionFactor, thermalDimensions, thermalTemperature1, thermalTemperature2, thermalTemperature3, thermalTemperature4, thermalExchangeRate, thermalPressureStrength, useSpatialHash,
         showLiveDeltaTime, manualDeltaTimeEnabled, manualDeltaTime,
         isBrushActive, brushes, brushRadius, brushIntensity, brushType, attractForce, repulseForce, brushDirectionalForce, showBrushCircle,
         glowSize, glowIntensity, glowSteepness, particleOpacity,
